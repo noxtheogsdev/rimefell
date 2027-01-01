@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The starting window before Android 12: the Frost Shard splash, fitted to the screen. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/frost_splash"
+    android:gravity="fill" />
