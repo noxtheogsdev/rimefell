@@ -138,6 +138,12 @@ jobs:
           {
             echo "## Rendered frames"
             echo
+            if [ -f frames/summary.txt ]; then
+              echo '```'
+              cat frames/summary.txt
+              echo '```'
+              echo
+            fi
             if ls frames/*.png > /dev/null 2>&1; then
               for f in frames/*.png; do
                 echo "- $(basename "$f"), $(wc -c < "$f") bytes"
@@ -150,5 +156,5 @@ jobs:
         if: always()
         with:
           name: rimefell-frames
-          path: frames/*.png
+          path: frames/*
           if-no-files-found: warn

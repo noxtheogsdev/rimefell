@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           run_id=$(python3 -c "import json;print(json.load(open('frames-request.json'))['run_id'])")
-          gh release create "frames-$run_id" out/*.png \
+          gh release create "frames-$run_id" out/* \
             --repo "${{ github.repository }}" \
             --target rimefell-port \
             --title "Launcher frames, run $run_id" \
