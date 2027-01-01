@@ -106,11 +106,30 @@ fn build_atlas() -> Result<HudAtlas> {
 /// The batch as pixels: the atlas, with this frame's patches written into it, sampled by each
 /// triangle exactly as the shader would sample it, blended source-over, gated by its scissor.
 fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, scale: f32, clear: [u8; 4]) -> Vec<u8> {
-    let tw = atlas.width as usize;
-    let th = atlas.height as usize;
+    // The atlas is the size the resource pack gave it; a patch the Ui uploads can sit past that
+    // edge. The canvas grows to hold them, while uv keeps measuring against the atlas itself.
+    let aw = atlas.width as usize;
+    let ah = atlas.height as usize;
+    let mut tw = aw;
+    let mut th = ah;
+    let mut outside = 0usize;
+    for patch in &batch.patches {
+        if patch.x as usize + patch.width as usize > aw || patch.y as usize + patch.height as usize > ah {
+            outside += 1;
+        }
+        tw = tw.max(patch.x as usize + patch.width as usize);
+        th = th.max(patch.y as usize + patch.height as usize);
+    }
     let mut texture = vec![0u8; tw * th * 4];
-    let known = atlas.pixels.len().min(texture.len());
-    texture[..known].copy_from_slice(&atlas.pixels[..known]);
+    for row in 0..ah.min(atlas.pixels.len() / (aw * 4).max(1)) {
+        let source = row * aw * 4;
+        let target = row * tw * 4;
+        let end = (source + aw * 4).min(atlas.pixels.len());
+        texture[target..target + (end - source)].copy_from_slice(&atlas.pixels[source..end]);
+    }
+    if outside > 0 {
+        println!("note: {outside} patch(es) land outside the {aw}x{ah} atlas; canvas grown to {tw}x{th}");
+    }
     for patch in &batch.patches {
         for row in 0..patch.height {
             for column in 0..patch.width {
@@ -148,7 +167,8 @@ fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, scale: f32, cle
                 h,
                 &texture,
                 tw,
-                th,
+                aw,
+                ah,
                 [&quad[corners[0]], &quad[corners[1]], &quad[corners[2]]],
                 scale,
                 clip,
@@ -164,7 +184,8 @@ fn triangle(
     h: u32,
     texture: &[u8],
     tw: usize,
-    th: usize,
+    aw: usize,
+    ah: usize,
     v: [&HudVertex; 3],
     scale: f32,
     clip: Option<[f32; 4]>,
@@ -192,11 +213,13 @@ fn triangle(
         return;
     }
     let color = v[0].color;
+    // The Ui hands colours over as 0xAARRGGBB; the canvas is RGBA. Reading the low byte as red
+    // painted the design's dark blue cards brown.
     let (ca, cr, cg, cb) = (
         ((color >> 24) & 0xff) as u32,
-        (color & 0xff) as u32,
-        ((color >> 8) & 0xff) as u32,
         ((color >> 16) & 0xff) as u32,
+        ((color >> 8) & 0xff) as u32,
+        (color & 0xff) as u32,
     );
     for y in min_y as u32..max_y as u32 {
         for x in min_x as u32..max_x as u32 {
@@ -209,8 +232,8 @@ fn triangle(
             }
             let u = b0 * v[0].uv[0] + b1 * v[1].uv[0] + b2 * v[2].uv[0];
             let t = b0 * v[0].uv[1] + b1 * v[1].uv[1] + b2 * v[2].uv[1];
-            let (tx, ty) = ((u * tw as f32) as isize, (t * th as f32) as isize);
-            if tx < 0 || ty < 0 || tx >= tw as isize || ty >= th as isize {
+            let (tx, ty) = ((u * aw as f32) as isize, (t * ah as f32) as isize);
+            if tx < 0 || ty < 0 || tx >= aw as isize || ty >= ah as isize {
                 continue;
             }
             let source = (ty as usize * tw + tx as usize) * 4;
