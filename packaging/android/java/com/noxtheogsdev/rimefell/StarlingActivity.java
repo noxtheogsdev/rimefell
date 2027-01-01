@@ -157,6 +157,41 @@ public class StarlingActivity extends NativeActivity {
 
     private ClipboardManager clipboard;
 
+    /**
+     * Renames the old Frost folder to Rimefell, once, for a player who came from the Frost build:
+     * the rename changed the shared folder's name, and without this the launcher opens as if the
+     * game files were never prepared and the worlds are not there.
+     *
+     * Runs at most once (a marker in the app's own files), only when the player has granted shared
+     * storage, and only when Rimefell does not exist yet: it never merges into or overwrites an
+     * existing Rimefell folder. If the rename fails, nothing is marked and it tries again next start.
+     */
+    static void migrateFrostFolder(Context context) {
+        try {
+            File marker = new File(context.getFilesDir(), "frost-folder-migrated");
+            if (marker.exists()) {
+                return;
+            }
+            boolean allowed = Build.VERSION.SDK_INT >= 30
+                    ? Environment.isExternalStorageManager()
+                    : context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            == PackageManager.PERMISSION_GRANTED;
+            if (!allowed) {
+                return;
+            }
+            File root = Environment.getExternalStorageDirectory();
+            File oldFolder = new File(root, "Frost");
+            File newFolder = new File(root, "Rimefell");
+            if (!newFolder.exists() && oldFolder.isDirectory() && !oldFolder.renameTo(newFolder)) {
+                return;
+            }
+            //noinspection ResultOfMethodCallIgnored
+            marker.createNewFile();
+        } catch (RuntimeException | java.io.IOException e) {
+            // Storage that refuses the rename keeps the old folder; the launcher still starts.
+        }
+    }
+
     /** The game has drawn: the window may show (firstFrame). */
     private volatile boolean drawn;
 
@@ -202,6 +237,9 @@ public class StarlingActivity extends NativeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         StartupRecovery.begin(this);
         loadGame();
+        // Before the game's thread reads the folder: a player who came from the Frost build keeps
+        // their worlds and prepared files in /sdcard/Frost, and this package reads /sdcard/Rimefell.
+        migrateFrostFolder(this);
         // Before super.onCreate starts the game's thread, which reads it first thing.
         onStorage(sharedFolder(this));
         super.onCreate(savedInstanceState);
