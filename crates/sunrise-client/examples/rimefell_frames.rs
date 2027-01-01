@@ -23,6 +23,7 @@ use crate::ha_launcher::rimefell_design::{self as d, SafeArea};
 use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, View};
 
+// Re-rendered for the morning set: same renderer, one frame per page the report names.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn main() -> Result<()> {
