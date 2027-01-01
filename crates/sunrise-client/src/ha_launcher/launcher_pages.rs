@@ -1465,6 +1465,17 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 })
                 .collect();
             rimefell_ui::set_lists(instances, mods);
+            // What the pill can honestly say: the client prepares the game on its own setup screen,
+            // so this only reports the three states it really has.
+            rimefell_ui::set_launch(if self.launching {
+                rimefell_ui::LaunchView::Starting {
+                    cancelable: self.launch_pending_tick,
+                }
+            } else if crate::ha_launcher::client::official_install::ready(&self.home) {
+                rimefell_ui::LaunchView::Ready
+            } else {
+                rimefell_ui::LaunchView::SetupRequired
+            });
             for hit in rimefell_ui::draw(&mut ui, w, h, safe, &view) {
                 self.targets.push((hit.rect, Action::Rimefell(hit.act)));
             }
@@ -6492,6 +6503,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     }
                     // The banner's launch pill is the launcher's own Play.
                     Act::Launch => self.action(events)?,
+                    Act::CancelLaunch => {
+                        // The tap is taken back before it reaches the game: nothing was started, so
+                        // nothing is left running.
+                        self.launching = false;
+                        self.launch_pending_tick = false;
+                        self.catalog.status = "Launch cancelled before the game started.".into();
+                    }
                     Act::HeroNext => self.open_page(Page::Play),
                     // News opens the launcher's own news sheet, drawn over the shell.
                     Act::News(_) | Act::NewsAll => {

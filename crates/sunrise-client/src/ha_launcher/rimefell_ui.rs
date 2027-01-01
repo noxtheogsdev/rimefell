@@ -170,6 +170,34 @@ fn lists() -> (Vec<ListRow>, Vec<ListRow>) {
     LISTS.with(|l| l.borrow().clone())
 }
 
+/// What the launch pill can honestly say, decided by the app from the client's own state.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum LaunchView {
+    /// The game's files are in place: the pill starts the game.
+    #[default]
+    Ready,
+    /// They are not, so the tap opens the client's setup flow instead of starting a game that
+    /// cannot start. The pill says so rather than promising a launch it cannot perform.
+    SetupRequired,
+    /// A launch has been tapped and has not handed over yet. `cancelable` is true only while the
+    /// tap can still be taken back.
+    Starting { cancelable: bool },
+}
+
+thread_local! {
+    /// The launch pill's state for this frame, put there by the app.
+    static LAUNCH: std::cell::RefCell<LaunchView> = const { std::cell::RefCell::new(LaunchView::Ready) };
+}
+
+/// Hands the shell the launch state the client is actually in.
+pub fn set_launch(state: LaunchView) {
+    LAUNCH.with(|l| *l.borrow_mut() = state);
+}
+
+fn launch_view() -> LaunchView {
+    LAUNCH.with(|l| l.borrow().clone())
+}
+
 /// Move the active page's list by `dy` dp. Dragging up is positive, the same sense the rest of the
 /// launcher's lists use.
 pub fn scroll_by(page: usize, dy: f32) {
@@ -345,6 +373,8 @@ pub enum Act {
     Rail(usize),
     /// The launch pill in the banner.
     Launch,
+    /// Cancel a launch that has been tapped but has not handed over to the game yet.
+    CancelLaunch,
     /// The round next button in the banner.
     HeroNext,
     /// "All servers" in the panel's heading.
@@ -613,9 +643,29 @@ fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let tx0 = pill[0] + f.wid(28.0);
     let ty0 = pill[1] + pill[3] / 2.0;
     play_glyph(ui, tx0, ty0, tri, paint(d::ACCENT));
-    let label = if view.launching { "STARTING…" } else { "LAUNCH GAME" };
+    // What the pill can honestly promise. The client prepares the game on its own setup screen, not
+    // here, so there is no percentage to show: a number would be invented. STARTING covers the
+    // moment between the tap and the handover to the game, and while that can still be taken back
+    // the pill offers a Cancel that really cancels.
+    let launch = launch_view();
+    let (label, cancelable) = match launch {
+        LaunchView::Ready => ("LAUNCH GAME", false),
+        LaunchView::SetupRequired => ("SET UP REQUIRED", false),
+        LaunchView::Starting { cancelable } => ("STARTING…", cancelable),
+    };
     text(ui, f, Face::Medium, f.len(d::T_PILL), tx0 + f.wid(26.0), ty0 + f.len(9.0), paint(d::ACCENT), label);
     hit(hits, pill, Act::Launch);
+    if cancelable {
+        let cw = f.wid(120.0);
+        let ch = f.len(46.0);
+        let cx0 = pill[0] + pill[2] + f.wid(12.0);
+        let cy0 = pill[1] + (pill[3] - ch) / 2.0;
+        ui.border(cx0, cy0, cw, ch, ch / 2.0, paint_a(d::TEXT, d::TEXT_DIM));
+        let lw = ui.measure(Face::Medium, f.len(d::T_SMALL), "CANCEL");
+        text(ui, f, Face::Medium, f.len(d::T_SMALL), cx0 + (cw - lw) / 2.0, cy0 + ch / 2.0 + f.len(6.0),
+            paint_a(d::TEXT, d::TEXT_DIM), "CANCEL");
+        hit(hits, [cx0, cy0, cw, ch], Act::CancelLaunch);
+    }
 
     text(ui, f, Face::Regular, f.len(d::T_BODY), f.x(224.0), f.y(425.0),
         paint_a(d::TEXT, d::TEXT_DIM), "1.21.9  ·  Fabric 0.17.2  ·  4 GB allocated");
