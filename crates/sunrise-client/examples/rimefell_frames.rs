@@ -4,15 +4,22 @@
 //! with. The only difference is the last step, where the GPU would turn the batch into pixels: here
 //! the batch is rasterised in software, so a CI job can look at the screens without a device.
 //!
+//! The launcher module itself is compiled for Android only, so this binary brings the screens'
+//! own files in through `rimefell_frames_shim`, which points at them where they live instead of
+//! copying them: the frames come from the code that ships, not from a second version of it.
+//!
 //! Usage: `cargo run -p sunrise-client-lib --example rimefell_frames -- [OUTPUT_DIR]`
 
+#[path = "rimefell_frames_shim.rs"]
+mod ha_launcher;
+
 use std::path::PathBuf;
-use sunrise_client::{
+use sunrise_client_lib::{
     android_control_theme::Ui,
-    ha_launcher::rimefell_design::SafeArea,
-    ha_launcher::rimefell_ui::{self, View},
     hud::{HudAtlas, HudBatch, HudVertex},
 };
+use crate::ha_launcher::rimefell_design::SafeArea;
+use crate::ha_launcher::rimefell_ui::{self, View};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
