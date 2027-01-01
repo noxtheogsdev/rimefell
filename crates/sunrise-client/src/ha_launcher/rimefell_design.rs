@@ -5,9 +5,13 @@
 //! the design's own 2400x1080 space; the drawing code converts them to the client's space, the
 //! same way the rest of the launcher converts its own layout.
 //!
-//! Colours are `0xRRGGBB`, as `sunrise-theme` writes them.
+//! Colours are written `0xRRGGBB` and every one of them goes through `color::hex`, which is
+//! what puts the alpha byte on and swaps the channels into the HUD's `0xAABBGGRR` order: a bare
+//! `0xRRGGBB` handed to the `Ui` draws nothing at all.
 
 #![allow(dead_code)] // the drawing code lands in stages; every token here is used by it.
+
+use crate::ha_launcher::client::ui_theme::color;
 
 /// The design space every length below is measured in.
 pub const DESIGN_W: f32 = 2400.;
@@ -41,34 +45,34 @@ pub const CARD_R: f32 = 16.;
 pub const CARD_ROW_GAP: f32 = 20.;
 
 /// Colours: the one accent, and the glass over the player's own background.
-pub const ACCENT: u32 = 0xB6FF3D;
+pub const ACCENT: u32 = color::hex(0xB6FF3D, 255);
 pub const ACCENT_WASH: f32 = 0.10;
-pub const LIVE: u32 = 0x33D17A;
-pub const CONNECT: u32 = 0x3DDC84;
-pub const RAIL: u32 = 0x050911;
-pub const TEXT: u32 = 0xF2F5F9;
+pub const LIVE: u32 = color::hex(0x33D17A, 255);
+pub const CONNECT: u32 = color::hex(0x3DDC84, 255);
+pub const RAIL: u32 = color::hex(0x050911, 255);
+pub const TEXT: u32 = color::hex(0xF2F5F9, 255);
 pub const TEXT_DIM: f32 = 0.62;
 pub const TEXT_FAINT: f32 = 0.42;
 pub const ICON: f32 = 0.56;
 pub const HAIRLINE: f32 = 0.12;
 pub const PANEL_TINT: f32 = 0.78;
-pub const CARD_TOP: u32 = 0x18365A;
-pub const CARD_BOTTOM: u32 = 0x0B1524;
+pub const CARD_TOP: u32 = color::hex(0x18365A, 255);
+pub const CARD_BOTTOM: u32 = color::hex(0x0B1524, 255);
 pub const TILE_FILL: f32 = 0.08;
 pub const TILE_LINE: f32 = 0.10;
 /// The owner's crown in the top bar.
-pub const CROWN: u32 = 0xE8B23A;
+pub const CROWN: u32 = color::hex(0xE8B23A, 255);
 /// Indian servers the panel counts; the panel itself lists the six it has rows for.
 pub const INDIA_TOTAL: usize = 10;
 
 /// The violet the chosen background puts behind the banner, and where it peaks.
-pub const HERO_GLOW: u32 = 0x2D2056;
+pub const HERO_GLOW: u32 = color::hex(0x2D2056, 255);
 pub const HERO_GLOW_X: f32 = 0.78;
 pub const HERO_GLOW_Y: f32 = 0.46;
 pub const HERO_GLOW_R: f32 = 760.;
 
 /// Type, in design pixels.
-pub const T_TITLE: f32 = 60.;
+pub const T_TITLE: f32 = 70.;
 pub const T_NAV: f32 = 22.;
 pub const T_HEAD: f32 = 23.;
 pub const T_BODY: f32 = 20.;

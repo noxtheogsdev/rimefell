@@ -234,8 +234,8 @@ impl AnimState {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Action {
     Page(Page),
-    /// A tap on the Rimefell shell's rail: the rail item's index in `rimefell_ui::RAIL`.
-    RimefellRail(usize),
+    /// A tap on a control the Rimefell shell drew: its rail, its banner, a row, a card.
+    Rimefell(crate::ha_launcher::rimefell_ui::Act),
     SettingsCat(SettingsCategory),
     Play,
     ChooseSetupDestination(bool),
@@ -1138,6 +1138,27 @@ impl Launcher {
         }
     }
 
+/// The camera cutout's inset, in dp, for the shell to lay out inside. Zero off Android, and zero
+/// on a device that reports none, which is exactly how the design was drawn.
+fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::SafeArea {
+    #[cfg(target_os = "android")]
+    {
+        let [left, top, right, bottom] = crate::ha_launcher::client::android::safe_insets();
+        let d = density.max(0.5);
+        crate::ha_launcher::rimefell_design::SafeArea {
+            left: left as f32 / d,
+            top: top as f32 / d,
+            right: right as f32 / d,
+            bottom: bottom as f32 / d,
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = density;
+        crate::ha_launcher::rimefell_design::SafeArea::ZERO
+    }
+}
+
     /// Opens a client page. This is what a rail tap did before the shell took the rail over, kept
     /// in one place so the shell's rail and any other caller take the same path.
     fn open_page(&mut self, page: Page) {
@@ -1352,8 +1373,12 @@ impl Launcher {
         // the whole frame itself: its rail, its top bar and its page. Every overlay keeps the
         // legacy frame below, because the overlays are what let the player sign in, choose a
         // folder and read errors, and they are drawn against that frame.
-        if !has_any_modal && !self.catalog.busy() && self.worker.is_none() && !self.launching {
-            use crate::ha_launcher::rimefell_design::SafeArea;
+        if !has_any_modal
+            && !self.diagnostics_modal_open
+            && !self.catalog.busy()
+            && self.worker.is_none()
+            && !self.launching
+        {
             use crate::ha_launcher::rimefell_ui;
             self.targets.clear();
             let account = self
@@ -1361,16 +1386,18 @@ impl Launcher {
                 .profile
                 .clone()
                 .unwrap_or_else(|| self.catalog.config.name.clone());
+            let servers = rimefell_ui::servers();
             let view = rimefell_ui::View {
                 active: rimefell_ui::active(),
                 account: &account,
-                online: 0,
-                unread: 0,
-                servers: &[],
+                // Nothing reports either of these yet: an absent readout is honest, a zero is not.
+                online: None,
+                unread: None,
+                servers: &servers,
             };
-            let rail = rimefell_ui::draw(&mut ui, w, h, SafeArea::ZERO, &view);
-            for (rect, action) in rail.iter().zip(RIMEFELL_RAIL_ACTIONS) {
-                self.targets.push((*rect, action));
+            let safe = rimefell_safe_area(ui.density);
+            for hit in rimefell_ui::draw(&mut ui, w, h, safe, &view) {
+                self.targets.push((hit.rect, Action::Rimefell(hit.act)));
             }
             if let Some(action) = self.pending_focus.take() {
                 self.focus = self.targets.iter().position(|(_, a)| *a == action);
@@ -6379,10 +6406,31 @@ impl Launcher {
             }
             Some(Action::LoginLink) => self.login.open_link(),
             Some(Action::Page(page)) => self.open_page(page),
-            Some(Action::RimefellRail(index)) => {
-                crate::ha_launcher::rimefell_ui::set_active(index);
-                if let Some(page) = RIMEFELL_RAIL_PAGES.get(index).copied().flatten() {
-                    self.open_page(page);
+            Some(Action::Rimefell(act)) => {
+                use crate::ha_launcher::rimefell_ui::Act;
+                match act {
+                    Act::Rail(index) => {
+                        crate::ha_launcher::rimefell_ui::set_active(index);
+                        if let Some(page) = RIMEFELL_RAIL_PAGES.get(index).copied().flatten() {
+                            self.open_page(page);
+                        }
+                    }
+                    // The banner's launch pill is the launcher's own Play.
+                    Act::Launch => self.action(events)?,
+                    Act::HeroNext | Act::NewsAll => self.open_page(Page::Play),
+                    Act::ServersAll => crate::ha_launcher::rimefell_ui::set_active(7),
+                    Act::SignOut => {
+                        self.login.sign_out();
+                        self.refresh_wardrobe_account();
+                    }
+                    Act::SettingsCard(_) => self.open_page(Page::Settings),
+                    // Rows, cards, footer links and Connect have nothing behind them yet: they are
+                    // drawn and hit-tested, and doing nothing is better than pretending.
+                    Act::Connect(_)
+                    | Act::News(_)
+                    | Act::PageAction
+                    | Act::Row(_)
+                    | Act::Footer(_) => {}
                 }
             }
             Some(Action::Play) => self.action(events)?,
@@ -7468,20 +7516,5 @@ const RIMEFELL_RAIL_PAGES: [Option<crate::ha_launcher::catalog::Page>; 12] = [
     None,                                          // Help
 ];
 
-/// What each rail item does: always the shell's own page, and the client page behind it when it
-/// has one.
-const RIMEFELL_RAIL_ACTIONS: [Action; 12] = [
-    Action::RimefellRail(0),
-    Action::RimefellRail(1),
-    Action::RimefellRail(2),
-    Action::RimefellRail(3),
-    Action::RimefellRail(4),
-    Action::RimefellRail(5),
-    Action::RimefellRail(6),
-    Action::RimefellRail(7),
-    Action::RimefellRail(8),
-    Action::RimefellRail(9),
-    Action::RimefellRail(10),
-    Action::RimefellRail(11),
-];
+
 
