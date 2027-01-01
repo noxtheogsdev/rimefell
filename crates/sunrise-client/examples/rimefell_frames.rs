@@ -18,7 +18,8 @@ use sunrise_client_lib::{
     android_control_theme::Ui,
     hud::{HudAtlas, HudBatch, HudVertex},
 };
-use crate::ha_launcher::rimefell_design::SafeArea;
+use crate::ha_launcher::rimefell_design::{self as d, SafeArea};
+use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, View};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -30,6 +31,12 @@ fn main() -> Result<()> {
     std::fs::create_dir_all(&out)?;
 
     let atlas = build_atlas()?;
+    self_check(&atlas)?;
+    // The design's own near-black, in the RGBA order the canvas holds: what a frame shows where
+    // nothing is drawn. The Ui leaves those pixels untouched, so without this they stayed
+    // transparent and read as white.
+    let clear = rgba_of(d::RAIL);
+    let mut summary = String::new();
 
     // The launcher is landscape; the design is 2400x1080. The portrait pass is here so the reflow
     // can be looked at too, not because the app runs that way.
@@ -68,14 +75,18 @@ fn main() -> Result<()> {
             ui.finish();
             (density, dp_w, dp_h)
         };
-        let pixels = rasterise(&batch, &atlas, w, h);
+        let pixels = rasterise(&batch, &atlas, w, h, density, clear);
         let path = out.join(format!("{name}.png"));
         write_png(&path, w, h, &pixels)?;
-        println!(
+        let line = format!(
             "{name}: {w}x{h} px, density {density:.2}, {dp_w:.0}x{dp_h:.0} dp, {} quads",
             batch.vertices.len() / 6
         );
+        println!("{line}");
+        summary.push_str(&line);
+        summary.push('\n');
     }
+    std::fs::write(out.join("summary.txt"), summary)?;
     Ok(())
 }
 
@@ -93,7 +104,7 @@ fn build_atlas() -> Result<HudAtlas> {
 
 /// The batch as pixels: the atlas, with this frame's patches written into it, sampled by each
 /// triangle exactly as the shader would sample it, blended source-over, gated by its scissor.
-fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32) -> Vec<u8> {
+fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, scale: f32, clear: [u8; 4]) -> Vec<u8> {
     let tw = atlas.width as usize;
     let th = atlas.height as usize;
     let mut texture = vec![0u8; tw * th * 4];
@@ -116,11 +127,20 @@ fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32) -> Vec<u8> {
         }
     }
 
-    let mut out = vec![0u8; (w as usize) * (h as usize) * 4];
+    // The batch holds dp; the canvas holds pixels. Every position and every scissor below is
+    // multiplied by the density once, here, which leaves the uv maths untouched.
+    let mut out = clear.repeat((w as usize) * (h as usize));
     let quads: Vec<Option<[f32; 4]>> = batch.quad_scissors().map(|(_, clip)| clip).collect();
     for (index, quad) in batch.vertices.as_chunks::<6>().0.iter().enumerate() {
-        let clip = quads.get(index).copied().flatten();
-        for corners in [[0usize, 1, 2], [0, 2, 3]] {
+        let clip = quads
+            .get(index)
+            .copied()
+            .flatten()
+            .map(|c| [c[0] * scale, c[1] * scale, c[2] * scale, c[3] * scale]);
+        // The batch stores a quad as a plain triangle list: the first three vertices are one
+        // triangle and the last three the other. Taking (0, 1, 2) and (0, 2, 3) instead joins
+        // vertices that are not neighbours, which draws long wedges across the frame.
+        for corners in [[0usize, 1, 2], [3, 4, 5]] {
             triangle(
                 &mut out,
                 w,
@@ -144,9 +164,14 @@ fn triangle(
     tw: usize,
     th: usize,
     v: [&HudVertex; 3],
+    scale: f32,
     clip: Option<[f32; 4]>,
 ) {
-    let (p0, p1, p2) = (v[0].pos, v[1].pos, v[2].pos);
+    let (p0, p1, p2) = (
+        [v[0].pos[0] * scale, v[0].pos[1] * scale],
+        [v[1].pos[0] * scale, v[1].pos[1] * scale],
+        [v[2].pos[0] * scale, v[2].pos[1] * scale],
+    );
     let area = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1]);
     if area.abs() < 1e-6 {
         return;
@@ -211,5 +236,155 @@ fn write_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result<()> 
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header()?.write_image_data(rgba)?;
+    Ok(())
+}
+
+/// A colour in the batch's `0xAABBGGRR` order, from the RGBA a person reads.
+const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    ((a as u32) << 24) | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
+}
+
+/// A design colour (`color::hex`, `0xAABBGGRR`) as the canvas's RGBA.
+const fn rgba_of(c: u32) -> [u8; 4] {
+    [(c & 0xff) as u8, ((c >> 8) & 0xff) as u8, ((c >> 16) & 0xff) as u8, (c >> 24) as u8]
+}
+
+const UNIT: [[f32; 2]; 4] = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
+
+fn vertex(x: f32, y: f32, u: f32, v: f32, color: u32) -> HudVertex {
+    HudVertex {
+        pos: [x, y],
+        uv: [u, v],
+        color,
+        depth: 0.0,
+        glint_uv: [0.0, 0.0],
+        light: 0,
+        text: 0,
+    }
+}
+
+/// One quad as the batch stores it: two triangles, the first three vertices then the last three.
+fn push_quad(batch: &mut HudBatch, corners: [[f32; 2]; 4], uv: [[f32; 2]; 4], color: u32) {
+    for i in [0usize, 1, 2, 3, 0, 2] {
+        batch
+            .vertices
+            .push(vertex(corners[i][0], corners[i][1], uv[i][0], uv[i][1], color));
+    }
+}
+
+fn pixel(out: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
+    let i = ((y as usize * w as usize) + x as usize) * 4;
+    [out[i], out[i + 1], out[i + 2], out[i + 3]]
+}
+
+fn expect(failures: &mut u32, name: &str, got: [u8; 4], want: [u8; 4]) {
+    if got == want {
+        println!("self-check ok   {name}");
+    } else {
+        *failures += 1;
+        println!("self-check FAIL {name}: got {got:?}, want {want:?}");
+    }
+}
+
+/// Four cases whose answer is known before the code runs, so a broken rasteriser fails the job
+/// loudly instead of quietly producing a frame that looks plausible.
+fn self_check(atlas: &HudAtlas) -> Result<()> {
+    let clear = rgba_of(d::RAIL);
+    let (w, h) = (200u32, 120u32);
+    let (tw, th) = (atlas.width, atlas.height);
+    let white = || Patch {
+        x: 0,
+        y: 0,
+        width: tw,
+        height: th,
+        rgba: vec![255u8; (tw as usize) * (th as usize) * 4],
+    };
+    let mut failures = 0;
+
+    // 1. A solid rectangle paints its own region and nothing outside it.
+    let mut batch = HudBatch::scratch([w, h]);
+    batch.patches.push(white());
+    push_quad(
+        &mut batch,
+        [[10., 20.], [110., 20.], [110., 70.], [10., 70.]],
+        UNIT,
+        rgba(255, 0, 0, 255),
+    );
+    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    expect(&mut failures, "rect inside", pixel(&out, w, 60, 45), [255, 0, 0, 255]);
+    expect(&mut failures, "rect outside", pixel(&out, w, 5, 5), clear);
+    expect(&mut failures, "rect past its right edge", pixel(&out, w, 111, 45), clear);
+
+    // 2. Two rectangles that share an edge leave a clean seam and no gap.
+    let mut batch = HudBatch::scratch([w, h]);
+    batch.patches.push(white());
+    push_quad(
+        &mut batch,
+        [[10., 20.], [50., 20.], [50., 70.], [10., 70.]],
+        UNIT,
+        rgba(255, 0, 0, 255),
+    );
+    push_quad(
+        &mut batch,
+        [[50., 20.], [90., 20.], [90., 70.], [50., 70.]],
+        UNIT,
+        rgba(0, 255, 0, 255),
+    );
+    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    expect(&mut failures, "seam left", pixel(&out, w, 49, 45), [255, 0, 0, 255]);
+    expect(&mut failures, "seam right", pixel(&out, w, 50, 45), [0, 255, 0, 255]);
+
+    // 3. A textured quad samples the picture it names, corner to corner.
+    let mut batch = HudBatch::scratch([w, h]);
+    batch.patches.push(white());
+    batch.patches.push(Patch {
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 8,
+        rgba: [0u8, 255, 0, 255].repeat(64),
+    });
+    let (u1, v1) = (8.0 / tw as f32, 8.0 / th as f32);
+    push_quad(
+        &mut batch,
+        [[100., 10.], [160., 10.], [160., 70.], [100., 70.]],
+        [[0., 0.], [u1, 0.], [u1, v1], [0., v1]],
+        rgba(255, 255, 255, 255),
+    );
+    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    expect(&mut failures, "textured centre", pixel(&out, w, 130, 40), [0, 255, 0, 255]);
+    expect(&mut failures, "textured outside", pixel(&out, w, 99, 40), clear);
+
+    // 4. A skewed quad covers its shape and leaves the corners it does not reach empty.
+    let mut batch = HudBatch::scratch([w, h]);
+    batch.patches.push(white());
+    push_quad(
+        &mut batch,
+        [[10., 10.], [110., 10.], [120., 100.], [0., 100.]],
+        UNIT,
+        rgba(0, 0, 255, 255),
+    );
+    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    expect(&mut failures, "skew inside", pixel(&out, w, 60, 50), [0, 0, 255, 255]);
+    expect(&mut failures, "skew bottom left corner", pixel(&out, w, 1, 98), clear);
+    expect(&mut failures, "skew top right corner", pixel(&out, w, 119, 12), clear);
+
+    // The density is applied once, at the end: the same quad at 2x lands twice as far out.
+    let mut batch = HudBatch::scratch([w, h]);
+    batch.patches.push(white());
+    push_quad(
+        &mut batch,
+        [[10., 20.], [110., 20.], [110., 70.], [10., 70.]],
+        UNIT,
+        rgba(255, 0, 0, 255),
+    );
+    let out = rasterise(&batch, atlas, w, h, 2.0, clear);
+    expect(&mut failures, "density 2 inside", pixel(&out, w, 120, 90), [255, 0, 0, 255]);
+    expect(&mut failures, "density 2 past the old edge", pixel(&out, w, 60, 10), clear);
+
+    if failures > 0 {
+        return Err(format!("{failures} rasteriser self-check case(s) failed").into());
+    }
+    println!("self-check: all cases passed");
     Ok(())
 }
