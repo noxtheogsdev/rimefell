@@ -190,14 +190,27 @@ impl Frame {
     }
 }
 
-/// A design token as a colour the `Ui` will actually draw: alpha byte on, channels in its order.
+/// A design token as a colour the `Ui` will actually draw: the tokens are already packed by
+/// `color::hex`, so this only turns the alpha byte on. Encoding them a second time swapped red and
+/// blue on every colour whose channels differ, which is why the cards painted orange-brown and the
+/// accent painted mint while every grey looked right.
 fn paint(c: u32) -> u32 {
-    color::hex(c, 255)
+    c | 0xFF00_0000
 }
 
 /// The same colour at a fraction of its opacity.
 fn paint_a(c: u32, a: f32) -> u32 {
     color::with_alpha(paint(c), a)
+}
+
+/// A plain `0xRRGGBB` literal from this module, packed the way the `Ui` wants it.
+fn rgb(c: u32) -> u32 {
+    color::hex(c, 255)
+}
+
+/// The same literal at a fraction of its opacity.
+fn rgba(c: u32, a: f32) -> u32 {
+    color::with_alpha(rgb(c), a)
 }
 
 /// Geist's hhea metrics, which all four faces share: upem 1000, ascender 1005, descender -295.
@@ -283,7 +296,6 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     let f = Frame::new(w, h, safe, ui.density);
 
     background(ui, w, h);
-    glow(ui, &f);
 
     let mut hits = Vec::new();
     draw_rail(ui, &f, view.active, &mut hits);
@@ -324,7 +336,7 @@ fn toast(ui: &mut Ui, f: &Frame, message: &str) {
     let pad = f.wid(22.0);
     let left = f.x(d::LEFT) + (f.wid(d::RIGHT - d::LEFT) - tw) / 2.0 - pad;
     let top = f.y(d::DESIGN_H) - th - f.len(16.0);
-    ui.rounded(left, top, tw + pad * 2.0, th, th / 2.0, paint_a(0x0A1018, 0.94));
+    ui.rounded(left, top, tw + pad * 2.0, th, th / 2.0, rgba(0x0A1018, 0.94));
     ui.border(left, top, tw + pad * 2.0, th, th / 2.0, paint_a(d::TEXT, d::HAIRLINE));
     text(ui, f, Face::Regular, size, left + pad, top + th / 2.0 + f.len(6.0), paint(d::TEXT), &shown);
 }
@@ -332,7 +344,7 @@ fn toast(ui: &mut Ui, f: &Frame, message: &str) {
 /// The approved background, scaled to cover the window so nothing letterboxes, over the design's
 /// near-black field in case the picture ever fails to decode.
 fn background(ui: &mut Ui, w: f32, h: f32) {
-    ui.fill(0.0, 0.0, w, h, paint(0x02040A));
+    ui.fill(0.0, 0.0, w, h, rgb(0x02040A));
     let drawn = art::with("bg", |p| {
         let s = (w / p.width as f32).max(h / p.height as f32);
         let (dw, dh) = (p.width as f32 * s, p.height as f32 * s);
@@ -425,6 +437,9 @@ fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let r = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, d::HERO_H);
     glass(ui, r, f.len(d::HERO_R), d::PANEL_TINT);
+    // The glow sits on the plate, not under it: drawn before the glass it was covered by the
+    // tint and the banner read near-black.
+    glow(ui, f);
     ui.border(r[0], r[1], r[2], r[3], f.len(d::HERO_R), paint_a(d::TEXT, d::HAIRLINE));
 
     // RIMEFELL <hexagon> CLIENT, fitted to the design's 613-px title box.
@@ -473,8 +488,8 @@ fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let cx = r[0] + r[2] - f.wid(49.0);
     let cy = r[1] + r[3] - f.len(47.0);
     let rad = f.len(27.0);
-    ui.rounded(cx - rad, cy - rad, rad * 2.0, rad * 2.0, rad, paint(0xF7F9FC));
-    chevron_right(ui, f, cx - f.len(4.0), cy - f.len(8.0), paint(0x0B0F16));
+    ui.rounded(cx - rad, cy - rad, rad * 2.0, rad * 2.0, rad, rgb(0xF7F9FC));
+    chevron_right(ui, f, cx - f.len(4.0), cy - f.len(8.0), rgb(0x0B0F16));
     hit(hits, [cx - rad, cy - rad, rad * 2.0, rad * 2.0], Act::HeroNext);
 }
 
@@ -649,7 +664,7 @@ fn toggle(ui: &mut Ui, f: &Frame, right: f32, cy: f32, on: bool) {
     ui.rounded(x, y, w, h, h / 2.0, fill);
     let knob = h - f.len(8.0);
     let kx = if on { x + w - knob - f.len(4.0) } else { x + f.len(4.0) };
-    ui.rounded(kx, y + f.len(4.0), knob, knob, knob / 2.0, paint(0xF7F9FC));
+    ui.rounded(kx, y + f.len(4.0), knob, knob, knob / 2.0, rgb(0xF7F9FC));
 }
 
 fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
@@ -695,7 +710,7 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         ui.rounded(ax, ay, side, side, f.len(11.0), paint(*tint));
         let lw = ui.measure(Face::SemiBold, f.len(20.0), letter);
         text(ui, f, Face::SemiBold, f.len(20.0), ax + (side - lw) / 2.0, ay + side / 2.0 + f.len(7.0),
-            paint(0x0B0F16), letter);
+            rgb(0x0B0F16), letter);
         text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), name);
         text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), note);
@@ -724,7 +739,7 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         }
         let fill = if *is_default { paint(d::CONNECT) } else { paint_a(d::TEXT, 0.14) };
         ui.rounded(px, py, play_w, play_h, f.len(9.0), fill);
-        let ink = if *is_default { paint(0x0B0F16) } else { paint(d::TEXT) };
+        let ink = if *is_default { rgb(0x0B0F16) } else { paint(d::TEXT) };
         text(ui, f, Face::Medium, f.len(17.0), px + (play_w - lw2) / 2.0, py + play_h / 2.0 + f.len(6.0), ink, label);
         hit(hits, [px, py, play_w, play_h], Act::Row(i));
     }
@@ -760,11 +775,11 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let side = f.len(68.0);
     let ax = r[0] + f.wid(30.0);
     let ay = r[1] + f.len(26.0);
-    ui.rounded(ax, ay, side, side, f.len(16.0), paint(0x4A90D9));
+    ui.rounded(ax, ay, side, side, f.len(16.0), rgb(0x4A90D9));
     let initial = view.account.chars().next().unwrap_or('R').to_uppercase().to_string();
     let iw = ui.measure(Face::SemiBold, f.len(30.0), &initial);
     text(ui, f, Face::SemiBold, f.len(30.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(10.0),
-        paint(0xF7F9FC), &initial);
+        rgb(0xF7F9FC), &initial);
     text(ui, f, Face::SemiBold, f.len(26.0), ax + side + f.wid(22.0), r[1] + f.len(58.0),
         paint(d::TEXT), view.account);
     text(ui, f, Face::Regular, f.len(16.0), ax + side + f.wid(22.0), r[1] + f.len(84.0),
@@ -1009,7 +1024,7 @@ fn glass(ui: &mut Ui, rect: [f32; 4], radius: f32, tint: f32) {
             ui.set_clip(None);
         });
     }
-    ui.rounded(rect[0], rect[1], rect[2], rect[3], radius, paint_a(0x0A1018, tint));
+    ui.rounded(rect[0], rect[1], rect[2], rect[3], radius, rgba(0x0A1018, tint));
 }
 
 fn chevron_right(ui: &mut Ui, f: &Frame, x: f32, y: f32, color: u32) {
@@ -1138,7 +1153,7 @@ fn quick_glyph(ui: &mut Ui, f: &Frame, i: usize, cx: f32, cy: f32, s: f32) {
         }
         3 => {
             ui.fill(cx - s * 0.7, cy - s, s * 1.4, s * 2.0, ink);
-            ui.fill(cx - s * 0.7, cy + s * 0.4, s * 1.4, s * 0.6, paint(0x0A1018));
+            ui.fill(cx - s * 0.7, cy + s * 0.4, s * 1.4, s * 0.6, rgb(0x0A1018));
         }
         4 => {
             for i in 0..3 {

@@ -56,8 +56,8 @@ pub const TEXT_FAINT: f32 = 0.42;
 pub const ICON: f32 = 0.56;
 pub const HAIRLINE: f32 = 0.12;
 pub const PANEL_TINT: f32 = 0.78;
-pub const CARD_TOP: u32 = color::hex(0x593618, 255);
-pub const CARD_BOTTOM: u32 = color::hex(0x251508, 255);
+pub const CARD_TOP: u32 = color::hex(0x18365A, 255);
+pub const CARD_BOTTOM: u32 = color::hex(0x0B1524, 255);
 pub const TILE_FILL: f32 = 0.08;
 pub const TILE_LINE: f32 = 0.10;
 /// The owner's crown in the top bar.
