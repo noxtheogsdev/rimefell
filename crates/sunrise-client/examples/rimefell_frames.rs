@@ -217,15 +217,17 @@ fn triangle(
     if max_x <= min_x || max_y <= min_y {
         return;
     }
-    let color = v[0].color;
-    // The Ui hands colours over as 0xAARRGGBB; the canvas is RGBA. Reading the low byte as red
-    // painted the design's dark blue cards brown.
-    let (ca, cr, cg, cb) = (
-        ((color >> 24) & 0xff) as u32,
-        ((color >> 16) & 0xff) as u32,
-        ((color >> 8) & 0xff) as u32,
-        (color & 0xff) as u32,
-    );
+    // The Ui hands colours over in the HUD's own order, 0xAABBGGRR (what `color::hex` builds and
+    // what `rgba` here packs), so the canvas's RGBA comes out of it in that order.
+    let channels = |c: u32| {
+        [
+            ((c >> 24) & 0xff) as u32,
+            (c & 0xff) as u32,
+            ((c >> 8) & 0xff) as u32,
+            ((c >> 16) & 0xff) as u32,
+        ]
+    };
+    let (c0, c1, c2) = (channels(v[0].color), channels(v[1].color), channels(v[2].color));
     for y in min_y as u32..max_y as u32 {
         for x in min_x as u32..max_x as u32 {
             let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
@@ -242,6 +244,13 @@ fn triangle(
                 continue;
             }
             let source = (ty as usize * tw + tx as usize) * 4;
+            // Per-vertex colour, interpolated: the Ui draws a gradient as one quad with two
+            // different vertex colours, so taking the first vertex's colour would flatten it.
+            let mut colour = [0u32; 4];
+            for k in 0..4 {
+                colour[k] = (b0 * c0[k] as f32 + b1 * c1[k] as f32 + b2 * c2[k] as f32) as u32;
+            }
+            let (ca, cr, cg, cb) = (colour[0], colour[1], colour[2], colour[3]);
             let alpha = ca * texture[source + 3] as u32 / 255;
             if alpha == 0 {
                 continue;
