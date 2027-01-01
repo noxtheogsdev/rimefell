@@ -885,7 +885,7 @@ mod tests {
             },
         );
         let mut ui = Ui::new(&atlas, &mut first, (-1., -1.));
-        ui.text(Face::Regular, 16., 10., 10., color::text(), "Starling");
+        ui.text(Face::Regular, 16., 10., 10., color::text(), "Rimefell");
         ui.finish();
         let before = first.patches.clone();
         let mut second = HudBatch::new(
@@ -932,7 +932,7 @@ mod tests {
             },
         );
         let mut ui = Ui::new(&atlas, &mut third, (-1., -1.));
-        ui.text(Face::Regular, 16., 10., 10., color::text(), "Starling");
+        ui.text(Face::Regular, 16., 10., 10., color::text(), "Rimefell");
         ui.finish();
         assert!(third.patches.is_empty());
     }
