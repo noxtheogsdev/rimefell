@@ -22,3 +22,9 @@ pub mod rimefell_design;
 
 #[path = "../src/ha_launcher/rimefell_ui.rs"]
 pub mod rimefell_ui;
+
+/// What the screens ask of the launcher's host. The app's own backend carries its version and its
+/// folders; a frame needs the version, and the folders are only read for data a frame does not have.
+pub mod backend {
+    pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+}
