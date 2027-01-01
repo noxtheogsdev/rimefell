@@ -1,8 +1,8 @@
 name: android
-# Frost Client's APK, built on GitHub's runners so nobody needs a PC.
+# Rimefell Client's APK, built on GitHub's runners so nobody needs a PC.
 #
 # One architecture, arm64-v8a: every phone that installs this build is 64-bit ARM. The APK is signed
-# with Frost's own release key, kept in this repository's secrets (FROST_KEYSTORE_BASE64,
+# with Rimefell's own release key, kept in this repository's secrets (FROST_KEYSTORE_BASE64,
 # FROST_KEY_ALIAS, FROST_STORE_PASSWORD, FROST_KEY_PASSWORD); without them build_apk.py falls back to
 # a throwaway debug key, so a fork or a pull request still builds. The APK holds no game files: the
 # player prepares those from their own copy of Minecraft.
@@ -46,7 +46,7 @@ jobs:
         with:
           shared-key: android-arm64-v8a
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Unpack Frost's release key
+      - name: Unpack Rimefell's release key
         env:
           KEYSTORE: ${{ secrets.FROST_KEYSTORE_BASE64 }}
         run: |
@@ -54,8 +54,8 @@ jobs:
             echo "No FROST_KEYSTORE_BASE64 secret: build_apk.py will sign with a throwaway debug key."
             exit 0
           fi
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/frost-release.jks"
-          echo "SUNRISE_ANDROID_KEYSTORE=$RUNNER_TEMP/frost-release.jks" >> "$GITHUB_ENV"
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/rimefell-release.jks"
+          echo "SUNRISE_ANDROID_KEYSTORE=$RUNNER_TEMP/rimefell-release.jks" >> "$GITHUB_ENV"
       - name: Build the APK
         env:
           ABI: arm64-v8a
@@ -65,10 +65,10 @@ jobs:
         run: |
           python packaging/android/build_apk.py --abi arm64-v8a --profile quick
           ls -la target/android/*.apk
-          sha256sum target/android/frost-*.apk
+          sha256sum target/android/rimefell-*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: frost-apk-arm64-v8a
-          path: target/android/frost-*.apk
+          name: rimefell-apk-arm64-v8a
+          path: target/android/rimefell-*.apk
           if-no-files-found: error
           retention-days: 90
