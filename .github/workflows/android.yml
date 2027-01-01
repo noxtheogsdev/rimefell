@@ -63,12 +63,48 @@ jobs:
           SUNRISE_ANDROID_STORE_PASSWORD: ${{ secrets.FROST_STORE_PASSWORD }}
           SUNRISE_ANDROID_KEY_PASSWORD: ${{ secrets.FROST_KEY_PASSWORD }}
         run: |
-          python packaging/android/build_apk.py --abi arm64-v8a --profile quick
+          python packaging/android/build_apk.py --abi arm64-v8a --profile fast
           ls -la target/android/*.apk
-          sha256sum target/android/rimefell-*.apk
+          APK=$(ls target/android/rimefell-*.apk | head -1)
+          NAME=$(basename "$APK")
+          SIZE=$(stat -c %s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "APK_SHA=$SHA" >> "$GITHUB_ENV"
+
+          # A download from here is a ZIP, so the artifact says what it holds: the APK inside is
+          # named below, with its size and hash, in the run summary where nobody has to unzip to
+          # find it.
+          {
+            echo "### Rimefell $NAME"
+            echo
+            echo "The artifact is a ZIP. The APK inside is:"
+            echo
+            echo "| file | size (bytes) | sha256 |"
+            echo "| --- | --- | --- |"
+            echo "| $NAME | $SIZE | $SHA |"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # The release key, or nothing: a build signed with the throwaway debug key must never
+          # reach a phone, so the job fails here instead.
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs "$APK" | tee "$RUNNER_TEMP/certs.txt"
+          CERT_DN=$(grep -m1 'certificate DN' "$RUNNER_TEMP/certs.txt" | sed 's/.*DN: //')
+          CERT_SHA=$(grep -m1 'SHA-256 digest' "$RUNNER_TEMP/certs.txt" | sed 's/.*digest: //')
+          echo "signed by: $CERT_DN ($CERT_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          if echo "$CERT_DN" | grep -qi 'debug'; then
+            echo "::error::the APK is debug-signed ($CERT_DN): the release keystore was not used"
+            exit 1
+          fi
+          EXPECTED="${{ vars.RIMEFELL_CERT_SHA256 }}"
+          if [ -n "$EXPECTED" ] && [ "$EXPECTED" != "$CERT_SHA" ]; then
+            echo "::error::the APK is signed by $CERT_SHA, not the expected $EXPECTED"
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: rimefell-apk-arm64-v8a
+          name: rimefell-0.2.0-apk-arm64-v8a
           path: target/android/rimefell-*.apk
           if-no-files-found: error
           retention-days: 90
