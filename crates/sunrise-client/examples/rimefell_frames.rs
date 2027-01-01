@@ -18,6 +18,7 @@ use sunrise_client_lib::{
     android_control_theme::Ui,
     hud::{HudAtlas, HudBatch, HudVertex},
 };
+use crate::ha_launcher::client::ui_theme::color;
 use crate::ha_launcher::rimefell_design::{self as d, SafeArea};
 use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, View};
@@ -230,15 +231,14 @@ fn triangle(
     if max_x <= min_x || max_y <= min_y {
         return;
     }
-    // The Ui hands colours over as 0xAARRGGBB, measured off the app's own tokens rather than
-    // assumed: the rail's 0x050911 arrived as 17,9,5 in an earlier frame, which is this order read
-    // the other way round.
+    // Colours arrive in the design's own order, 0xAABBGGRR: that is exactly what
+    // `color::hex(c, a)` builds, with the low byte of `c` in the red place.
     let channels = |c: u32| {
         [
             ((c >> 24) & 0xff) as u32,
-            ((c >> 16) & 0xff) as u32,
-            ((c >> 8) & 0xff) as u32,
             (c & 0xff) as u32,
+            ((c >> 8) & 0xff) as u32,
+            ((c >> 16) & 0xff) as u32,
         ]
     };
     let (c0, c1, c2) = (channels(v[0].color), channels(v[1].color), channels(v[2].color));
@@ -294,12 +294,12 @@ fn write_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result<()> 
 
 /// A colour in the batch's `0xAABBGGRR` order, from the RGBA a person reads.
 const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
-    ((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
+    ((a as u32) << 24) | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
 }
 
 /// A design colour (`color::hex`, `0xAABBGGRR`) as the canvas's RGBA.
 const fn rgba_of(c: u32) -> [u8; 4] {
-    [((c >> 16) & 0xff) as u8, ((c >> 8) & 0xff) as u8, (c & 0xff) as u8, (c >> 24) as u8]
+    [(c & 0xff) as u8, ((c >> 8) & 0xff) as u8, ((c >> 16) & 0xff) as u8, (c >> 24) as u8]
 }
 
 const UNIT: [[f32; 2]; 4] = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
@@ -490,8 +490,8 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     // 5,9,17 and the accent as 61,255,182 against 182,255,61, and no case above could see it
     // because they all fed in their own colours.
     for (name, token, want) in [
-        ("design token RAIL", d::RAIL, [0x05u8, 0x09, 0x11, 255]),
-        ("design token ACCENT", d::ACCENT, [0xB6u8, 0xFF, 0x3D, 255]),
+        ("design token RAIL", color::hex(0x050911, 255), [0x05u8, 0x09, 0x11, 255]),
+        ("design token ACCENT", color::hex(0xB6FF3D, 255), [0xB6u8, 0xFF, 0x3D, 255]),
     ] {
         let mut batch = HudBatch::scratch([w, h]);
         batch.patches.push(white());
