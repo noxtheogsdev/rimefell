@@ -1,0 +1,42 @@
+name: frames
+# Publishes the rendered launcher frames of a build run as a pre-release, so the PNGs have plain
+# links. Actions artifacts are ZIPs behind a login; a release asset is neither, which is what lets
+# the frames be downloaded and looked at outside GitHub.
+#
+# Trigger it by committing frames-request.json (the run id) on this branch.
+on:
+  push:
+    branches: [rimefell-port]
+    paths: ['frames-request.json']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: frames-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the frames the run rendered
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_id=$(python3 -c "import json;print(json.load(open('frames-request.json'))['run_id'])")
+          gh run download "$run_id" -R "${{ github.repository }}" -n rimefell-frames -D out
+          ls -l out
+      - name: Publish them as a pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_id=$(python3 -c "import json;print(json.load(open('frames-request.json'))['run_id'])")
+          gh release create "frames-$run_id" out/*.png \
+            --repo "${{ github.repository }}" \
+            --target rimefell-port \
+            --title "Launcher frames, run $run_id" \
+            --prerelease \
+            --notes "The launcher's screens as the app draws them, rendered by run $run_id. Previews only, not a product."
