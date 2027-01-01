@@ -136,8 +136,7 @@ const HEX_RATIO: f32 = 0.51;
 
 /// The design space, converted into the client's dp.
 struct Frame {
-    sx: f32,
-    sy: f32,
+    s: f32,
     ox: f32,
     oy: f32,
     density: f32,
@@ -146,12 +145,14 @@ struct Frame {
 impl Frame {
     fn new(w: f32, h: f32, safe: d::SafeArea, density: f32) -> Self {
         let [cx, cy, cw, ch] = safe.content(w, h);
-        // Reflow rather than letterbox: the design fills whatever rectangle the window leaves,
-        // stretched along each axis, so a 16:9 phone gets the whole screen instead of dead bars
-        // top and bottom. Type and radii follow the vertical scale, so glyphs keep their shape.
-        let sx = (cw / d::DESIGN_W).max(0.02);
-        let sy = (ch / d::DESIGN_H).max(0.02);
-        Self { sx, sy, ox: cx, oy: cy, density: density.max(0.5) }
+        // One uniform scale, letterboxed and centred in what the safe area leaves. Stretching the
+        // two axes independently (sx = cw/2400, sy = ch/1080) kept landscape phones full but
+        // squeezed every width while keeping type at full height on anything far from 20:9, and
+        // on a portrait surface it made the text enormous and the boxes paper thin.
+        let s = (cw / d::DESIGN_W).min(ch / d::DESIGN_H).max(0.02);
+        let ox = cx + (cw - d::DESIGN_W * s) * 0.5;
+        let oy = cy + (ch - d::DESIGN_H * s) * 0.5;
+        Self { s, ox, oy, density: density.max(0.5) }
     }
 
     /// Snaps a length to a whole device pixel: without this a one-pixel rule rounds to nothing on
@@ -161,16 +162,16 @@ impl Frame {
     }
 
     fn x(&self, v: f32) -> f32 {
-        self.px(self.ox + v * self.sx)
+        self.px(self.ox + v * self.s)
     }
 
     fn y(&self, v: f32) -> f32 {
-        self.px(self.oy + v * self.sy)
+        self.px(self.oy + v * self.s)
     }
 
-    /// A length on the vertical scale: type sizes, radii, rule thickness.
+    /// A length on the design scale: type sizes, radii, rule thickness, widths.
     fn len(&self, v: f32) -> f32 {
-        let px = self.px(v * self.sy);
+        let px = self.px(v * self.s);
         if v > 0.0 && px <= 0.0 { 1.0 / self.density } else { px }
     }
 
@@ -179,9 +180,9 @@ impl Frame {
         1.0 / self.density
     }
 
-    /// A length on the horizontal scale: widths.
+    /// A length on the design scale: widths.
     fn wid(&self, v: f32) -> f32 {
-        self.px(v * self.sx)
+        self.px(v * self.s)
     }
 
     fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
