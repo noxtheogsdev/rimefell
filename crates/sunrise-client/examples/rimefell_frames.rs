@@ -463,6 +463,8 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     );
 
     if failures > 0 {
+        return Err(format!("{failures} rasteriser self-check case(s) failed").into());
+    }
     println!("self-check: all cases passed");
     Ok(())
 }
