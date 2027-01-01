@@ -94,6 +94,47 @@ fn main() -> Result<()> {
         summary.push_str(&line);
         summary.push('\n');
     }
+    // The Servers page scrolled, beside the same page at the top. The demo data holds six servers
+    // and the list shows nine rows, so on its own that page cannot travel at all: the six are
+    // repeated here to give the scroll somewhere to go, and the summary line says so.
+    {
+        let mut batch = HudBatch::scratch([2400, 1080]);
+        let (density, dp_w, dp_h) = {
+            let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
+            let (dp_w, dp_h, density) = (ui.w, ui.h, ui.density);
+            let mut many = rimefell_ui::servers();
+            let again = many.clone();
+            many.extend(again);
+            let view = View {
+                active: 7,
+                account: "NoxTheOg",
+                online: Some(39_400),
+                unread: Some(12),
+                launching: false,
+                servers: &many,
+                status: None,
+            };
+            rimefell_ui::set_active(7);
+            // Two rows down, in dp: the page clamps this to what the list can actually travel.
+            rimefell_ui::set_scroll(7, 156.0);
+            rimefell_ui::draw(&mut ui, dp_w, dp_h, SafeArea::ZERO, &view);
+            ui.finish();
+            (density, dp_w, dp_h)
+        };
+        uploaded.append(&mut batch.patches);
+        let pixels = rasterise(&batch, &uploaded, &atlas, 2400, 1080, density, clear);
+        write_png(&out.join("servers-scrolled.png"), 2400, 1080, &pixels)?;
+        let line = format!(
+            "servers-scrolled: 2400x1080 px, density {density:.2}, {dp_w:.0}x{dp_h:.0} dp, {} quads, \
+             Servers scrolled by 156 dp over a doubled list (six servers, list shows nine rows)",
+            batch.vertices.len() / 6
+        );
+        println!("{line}");
+        summary.push_str(&line);
+        summary.push('\n');
+        rimefell_ui::set_scroll(7, 0.0);
+    }
+
     std::fs::write(out.join("summary.txt"), summary)?;
     Ok(())
 }
