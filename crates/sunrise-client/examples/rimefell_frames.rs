@@ -24,7 +24,7 @@ use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, View};
 
 // Re-rendered for the morning set: same renderer, one frame per page the report names.
-// Rendered on the head the morning build comes from.
+// Rendered on the head the morning build comes from, with the shim answering the version.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn main() -> Result<()> {
