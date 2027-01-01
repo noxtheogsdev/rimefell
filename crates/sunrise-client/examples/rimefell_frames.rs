@@ -37,6 +37,10 @@ fn main() -> Result<()> {
     // transparent and read as white.
     let clear = rgba_of(d::RAIL);
     let mut summary = String::new();
+    // The Ui caches a glyph's place in the atlas and only hands its pixels over the first time it
+    // draws it, so the patches of page one never come back on page two. Keeping every patch we
+    // have been given is what makes the later pages' text as complete as the home screen's.
+    let mut uploaded: Vec<Patch> = Vec::new();
 
     // The launcher is landscape; the design is 2400x1080. The portrait pass is here so the reflow
     // can be looked at too, not because the app runs that way.
@@ -76,7 +80,8 @@ fn main() -> Result<()> {
             ui.finish();
             (density, dp_w, dp_h)
         };
-        let pixels = rasterise(&batch, &atlas, w, h, density, clear);
+        uploaded.append(&mut batch.patches);
+        let pixels = rasterise(&batch, &uploaded, &atlas, w, h, density, clear);
         let path = out.join(format!("{name}.png"));
         write_png(&path, w, h, &pixels)?;
         let line = format!(
@@ -105,7 +110,15 @@ fn build_atlas() -> Result<HudAtlas> {
 
 /// The batch as pixels: the atlas, with this frame's patches written into it, sampled by each
 /// triangle exactly as the shader would sample it, blended source-over, gated by its scissor.
-fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, _density: f32, clear: [u8; 4]) -> Vec<u8> {
+fn rasterise(
+    batch: &HudBatch,
+    patches: &[Patch],
+    atlas: &HudAtlas,
+    w: u32,
+    h: u32,
+    _density: f32,
+    clear: [u8; 4],
+) -> Vec<u8> {
     // A batch vertex is in GUI pixels: the Ui takes dp, multiplies by the density and divides by
     // the batch's scale before it writes the vertex. The GPU multiplies by that same scale, which
     // is what turns GUI pixels into the surface's pixels. Using the density here instead put the
@@ -118,7 +131,7 @@ fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, _density: f32, 
     let mut tw = aw;
     let mut th = ah;
     let mut outside = 0usize;
-    for patch in &batch.patches {
+    for patch in patches {
         if patch.x as usize + patch.width as usize > aw || patch.y as usize + patch.height as usize > ah {
             outside += 1;
         }
@@ -135,7 +148,7 @@ fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, _density: f32, 
     if outside > 0 {
         println!("note: {outside} patch(es) land outside the {aw}x{ah} atlas; canvas grown to {tw}x{th}");
     }
-    for patch in &batch.patches {
+    for patch in patches {
         for row in 0..patch.height {
             for column in 0..patch.width {
                 let (sx, sy) = (patch.x + column, patch.y + row);
@@ -217,14 +230,15 @@ fn triangle(
     if max_x <= min_x || max_y <= min_y {
         return;
     }
-    // The Ui hands colours over in the HUD's own order, 0xAABBGGRR (what `color::hex` builds and
-    // what `rgba` here packs), so the canvas's RGBA comes out of it in that order.
+    // The Ui hands colours over as 0xAARRGGBB, measured off the app's own tokens rather than
+    // assumed: the rail's 0x050911 arrived as 17,9,5 in an earlier frame, which is this order read
+    // the other way round.
     let channels = |c: u32| {
         [
             ((c >> 24) & 0xff) as u32,
-            (c & 0xff) as u32,
-            ((c >> 8) & 0xff) as u32,
             ((c >> 16) & 0xff) as u32,
+            ((c >> 8) & 0xff) as u32,
+            (c & 0xff) as u32,
         ]
     };
     let (c0, c1, c2) = (channels(v[0].color), channels(v[1].color), channels(v[2].color));
@@ -280,12 +294,12 @@ fn write_png(path: &std::path::Path, w: u32, h: u32, rgba: &[u8]) -> Result<()> 
 
 /// A colour in the batch's `0xAABBGGRR` order, from the RGBA a person reads.
 const fn rgba(r: u8, g: u8, b: u8, a: u8) -> u32 {
-    ((a as u32) << 24) | ((b as u32) << 16) | ((g as u32) << 8) | (r as u32)
+    ((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
 }
 
 /// A design colour (`color::hex`, `0xAABBGGRR`) as the canvas's RGBA.
 const fn rgba_of(c: u32) -> [u8; 4] {
-    [(c & 0xff) as u8, ((c >> 8) & 0xff) as u8, ((c >> 16) & 0xff) as u8, (c >> 24) as u8]
+    [((c >> 16) & 0xff) as u8, ((c >> 8) & 0xff) as u8, (c & 0xff) as u8, (c >> 24) as u8]
 }
 
 const UNIT: [[f32; 2]; 4] = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]];
@@ -351,7 +365,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         UNIT,
         rgba(255, 0, 0, 255),
     );
-    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    let out = rasterise(&batch, &batch.patches, atlas, w, h, 1.0, clear);
     expect(&mut failures, "rect inside", pixel(&out, w, 60, 45), [255, 0, 0, 255]);
     expect(&mut failures, "rect outside", pixel(&out, w, 5, 5), clear);
     expect(&mut failures, "rect past its right edge", pixel(&out, w, 111, 45), clear);
@@ -373,7 +387,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         UNIT,
         rgba(0, 255, 0, 255),
     );
-    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    let out = rasterise(&batch, &batch.patches, atlas, w, h, 1.0, clear);
     expect(&mut failures, "seam left", pixel(&out, w, 49, 45), [255, 0, 0, 255]);
     expect(&mut failures, "seam right", pixel(&out, w, 50, 45), [0, 255, 0, 255]);
 
@@ -396,7 +410,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         [[0., 0.], [u1, 0.], [u1, v1], [0., v1]],
         rgba(255, 255, 255, 255),
     );
-    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    let out = rasterise(&batch, &batch.patches, atlas, w, h, 1.0, clear);
     expect(&mut failures, "textured centre", pixel(&out, w, 130, 40), [0, 255, 0, 255]);
     expect(&mut failures, "textured outside", pixel(&out, w, 99, 40), clear);
 
@@ -411,7 +425,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         UNIT,
         rgba(0, 0, 255, 255),
     );
-    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    let out = rasterise(&batch, &batch.patches, atlas, w, h, 1.0, clear);
     expect(&mut failures, "skew inside", pixel(&out, w, 60, 50), [0, 0, 255, 255]);
     // The left edge runs from (10, 10) to (0, 100): the bottom-left pixel of the box is inside
     // the shape, the one just inside the top-left corner is not.
@@ -428,7 +442,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         UNIT,
         rgba(255, 0, 0, 255),
     );
-    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
+    let out = rasterise(&batch, &batch.patches, atlas, w, h, 1.0, clear);
     expect(&mut failures, "density 2 inside", pixel(&out, w, 120, 90), [255, 0, 0, 255]);
     expect(&mut failures, "density 2 past the old edge", pixel(&out, w, 60, 10), clear);
 
@@ -451,7 +465,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         ui.finish();
         density
     };
-    let out = rasterise(&batch, atlas, w, h, density, clear);
+    let out = rasterise(&batch, &batch.patches, atlas, w, h, density, clear);
     expect(
         &mut failures,
         "through the Ui, the middle of the fill",
@@ -470,6 +484,27 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
         pixel(&out, w, (w as f32 * 0.375) as u32, (h as f32 * 0.85) as u32),
         clear,
     );
+
+    // 7. The app's own design tokens, straight through: not a colour this file made up, but the
+    // values the screens actually pass. An earlier frame drew the rail as 17,9,5 against its token
+    // 5,9,17 and the accent as 61,255,182 against 182,255,61, and no case above could see it
+    // because they all fed in their own colours.
+    for (name, token, want) in [
+        ("design token RAIL", d::RAIL, [0x05u8, 0x09, 0x11, 255]),
+        ("design token ACCENT", d::ACCENT, [0xB6u8, 0xFF, 0x3D, 255]),
+    ] {
+        let mut batch = HudBatch::scratch([w, h]);
+        batch.patches.push(white());
+        batch.scale = 1.0;
+        push_quad(
+            &mut batch,
+            [[10., 20.], [110., 20.], [110., 70.], [10., 70.]],
+            UNIT,
+            token,
+        );
+        let out = rasterise(&batch, &batch.patches, atlas, w, h, 1.0, clear);
+        expect(&mut failures, name, pixel(&out, w, 60, 45), want);
+    }
 
     if failures > 0 {
         return Err(format!("{failures} rasteriser self-check case(s) failed").into());
