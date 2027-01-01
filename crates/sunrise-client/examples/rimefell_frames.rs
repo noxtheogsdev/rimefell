@@ -368,7 +368,9 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     );
     let out = rasterise(&batch, atlas, w, h, 1.0, clear);
     expect(&mut failures, "skew inside", pixel(&out, w, 60, 50), [0, 0, 255, 255]);
-    expect(&mut failures, "skew bottom left corner", pixel(&out, w, 1, 98), clear);
+    // The left edge runs from (10, 10) to (0, 100): the bottom-left pixel of the box is inside
+    // the shape, the one just inside the top-left corner is not.
+    expect(&mut failures, "skew top left corner", pixel(&out, w, 2, 12), clear);
     expect(&mut failures, "skew top right corner", pixel(&out, w, 119, 12), clear);
 
     // The density is applied once, at the end: the same quad at 2x lands twice as far out.
