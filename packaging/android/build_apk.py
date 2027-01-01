@@ -43,8 +43,8 @@ LABEL = "Frost Client"
 # CI builds, signed with that repository's test key: the release key stays out of it.
 DEV_SUFFIX = ".dev"
 VARIANTS = {"dev": (DEV_SUFFIX, " Dev"), "preview": (".preview", " Preview")}
-VERSION_NAME = "0.9.4"
-VERSION_CODE = 19
+VERSION_NAME = "0.1.0"
+VERSION_CODE = 1
 MIN_SDK = 26  # AAudio (cpal)
 TARGET_SDK = 35
 PLATFORM = 36
@@ -616,7 +616,7 @@ def main():
     aligned = out / "aligned.apk"
     run(tool(build_tools, "zipalign"), "-P", "16", "-f", "4", out / "unsigned.apk", aligned)
     kind = ("-" + variant if variant else "") + ("-online" if args.online else "")
-    apk = out / f"starling{kind}-{VERSION_NAME}-{args.abi}.apk"
+    apk = out / f"frost{kind}-{VERSION_NAME}-{args.abi}.apk"
     sign(build_tools, aligned, apk, out)
     print(apk)
     if args.zip:

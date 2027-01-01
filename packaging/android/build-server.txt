@@ -1,1 +1,1 @@
-https://starling-compile.starling-client.workers.dev
+No build server is published for Frost Client yet.
