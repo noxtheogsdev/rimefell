@@ -10,6 +10,7 @@
 //! this change has no business in. They are the design's own shapes, not substitutes for them.
 #![allow(dead_code)]
 
+use super::rimefell_assets as art;
 use super::rimefell_design as d;
 use super::*;
 // `super::*` is the launcher module, which does not re-export the client's drawing types;
@@ -74,6 +75,8 @@ pub struct View<'a> {
 pub struct ServerRow {
     pub name: String,
     pub ip: String,
+    /// The picture's key: the server's own icon, as its API serves it.
+    pub logo: &'static str,
     pub online: u32,
     pub max: u32,
     pub up: bool,
@@ -107,14 +110,21 @@ pub fn thousands(n: u32) -> String {
 pub fn servers() -> Vec<ServerRow> {
     d::SERVERS
         .iter()
-        .map(|&(name, ip, _logo, online, max, up)| ServerRow {
+        .map(|&(name, ip, logo, online, max, up)| ServerRow {
             name: name.to_owned(),
             ip: ip.to_owned(),
+            logo,
             online,
             max,
             up,
         })
         .collect()
+}
+
+thread_local! {
+    /// Where the background picture was drawn, in dp: the plates crop their blurred copy of it
+    /// against the same rectangle, so a plate shows the part of the picture that is behind it.
+    static SCREEN: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.0, 0.0, 0.0, 0.0]) };
 }
 
 /// The hexagon's size as a fraction of the title's type size: it tracks the type when the wordmark
@@ -268,9 +278,7 @@ pub fn set_active(index: usize) {
 pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> Vec<Hit> {
     let f = Frame::new(w, h, safe, ui.density);
 
-    // The design's near-black field. The player's chosen background image goes over this once the
-    // asset is wired; the plates below already sit on it either way.
-    ui.fill(0.0, 0.0, w, h, paint(0x02040A));
+    background(ui, w, h);
     glow(ui, &f);
 
     let mut hits = Vec::new();
@@ -299,6 +307,29 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     hits
 }
 
+/// The approved background, scaled to cover the window so nothing letterboxes, over the design's
+/// near-black field in case the picture ever fails to decode.
+fn background(ui: &mut Ui, w: f32, h: f32) {
+    ui.fill(0.0, 0.0, w, h, paint(0x02040A));
+    let drawn = art::with("bg", |p| {
+        let s = (w / p.width as f32).max(h / p.height as f32);
+        let (dw, dh) = (p.width as f32 * s, p.height as f32 * s);
+        let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
+        ui.image("rimefell-bg", p.width, p.height, &p.rgba, dx, dy, dw, dh);
+        [dx, dy, dw, dh]
+    });
+    SCREEN.with(|screen| screen.set(drawn.unwrap_or([0.0, 0.0, w, h])));
+}
+
+/// A server's icon, drawn square and centred. False when the picture is missing, so the caller can
+/// fall back to its lettered tile.
+fn server_icon(ui: &mut Ui, key: &'static str, cx: f32, cy: f32, size: f32) -> bool {
+    art::with(key, |p| {
+        ui.image(key, p.width, p.height, &p.rgba, cx - size * 0.5, cy - size * 0.5, size, size);
+    })
+    .is_some()
+}
+
 /// The violet the chosen background puts behind the banner. Centred on the glow point inside the
 /// banner and built from many faint concentric plates, so it falls off instead of showing edges.
 /// The plates are rounded like the banner and inset from its corners, because the scissor is a
@@ -306,12 +337,14 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
 fn glow(ui: &mut Ui, f: &Frame) {
     let cx = f.x(d::HERO_X + d::HERO_W * d::HERO_GLOW_X);
     let cy = f.y(d::HERO_Y + d::HERO_H * d::HERO_GLOW_Y);
-    let max_r = f.len(d::HERO_GLOW_R).min(f.wid(d::HERO_W) * 0.46).max(f.len(20.0));
+    // Small enough to sit inside the banner from the glow point, so no part of it reaches the
+    // panel, the section header or the cards. 240 is what the render's falloff measures.
+    let max_r = f.len(240.0);
     let steps = 22;
     for i in 0..steps {
         let k = i as f32 / (steps - 1) as f32;
         let r = max_r * (1.0 - k) + f.len(6.0);
-        ui.rounded(cx - r, cy - r, r * 2.0, r * 2.0, r, paint_a(d::HERO_GLOW, 0.035));
+        ui.rounded(cx - r, cy - r, r * 2.0, r * 2.0, r, paint_a(d::HERO_GLOW, 0.07));
     }
 }
 
@@ -456,9 +489,11 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     ui.set_clip(Some(clip));
     for (i, row) in view.servers.iter().take(6).enumerate() {
         let cy = f.y(d::PANEL_Y + 136.0 + 27.0) + i as f32 * f.len(54.0);
+        let icon = f.len(26.0);
+        server_icon(ui, row.logo, f.x(d::PANEL_X + 44.0), cy - f.len(2.0), icon);
         let ink = if row.up { paint(d::TEXT) } else { paint_a(d::TEXT, d::TEXT_DIM) };
-        text(ui, f, Face::Medium, f.len(d::T_SMALL), f.x(d::PANEL_X + 78.0), cy - f.len(1.0), ink, &row.name);
-        text(ui, f, Face::Regular, f.len(d::T_TINY), f.x(d::PANEL_X + 78.0), cy + f.len(18.0),
+        text(ui, f, Face::Medium, f.len(d::T_SMALL), f.x(d::PANEL_X + 96.0), cy - f.len(1.0), ink, &row.name);
+        text(ui, f, Face::Regular, f.len(d::T_TINY), f.x(d::PANEL_X + 96.0), cy + f.len(18.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
         let count = row.count();
         let cw = ui.measure(Face::Regular, f.len(d::T_TINY), &count);
@@ -510,11 +545,20 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         let r = f.rect(x, y, d::CARD_W, d::CARD_H);
         // The card is a lit plate: the design's top colour, dimming towards the bottom.
         ui.rounded(r[0], r[1], r[2], r[3], f.len(d::CARD_R), paint(d::CARD_TOP));
-        for (band, alpha) in [(0.45_f32, 0.35_f32), (0.65, 0.7), (0.82, 1.0)] {
-            let lower = f.rect(x, y + d::CARD_H * band, d::CARD_W, d::CARD_H * (1.0 - band));
-            ui.rounded(lower[0], lower[1], lower[2], lower[3], f.len(d::CARD_R),
-                paint_a(d::CARD_BOTTOM, alpha));
-        }
+        // One vertical gradient, inset by the radius at top and bottom so it cannot paint over the
+        // plate's rounded corners: stacked bands left three seams and a corner bite on each side.
+        let inner = f.rect(x, y + d::CARD_R, d::CARD_W, d::CARD_H - d::CARD_R * 2.0);
+        ui.fill_gradient(
+            inner[0],
+            inner[1],
+            inner[2],
+            inner[3],
+            crate::ha_launcher::client::ui_theme::GradientDirection::Vertical,
+            paint(d::CARD_TOP),
+            paint(d::CARD_BOTTOM),
+            None,
+            24,
+        );
 
         let dot = f.len(6.5);
         ui.rounded(r[0] + f.wid(17.0) - dot, r[1] + f.len(17.0) - dot, dot * 2.0, dot * 2.0, dot, paint(d::LIVE));
@@ -725,11 +769,14 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
         let side = f.len(40.0);
         let ax = r[0] + f.wid(26.0);
         let ay = r[1] + (r[3] - side) / 2.0;
-        ui.rounded(ax, ay, side, side, f.len(11.0), paint(d::CARD_BOTTOM));
-        let initial = row.name.chars().next().unwrap_or('?').to_uppercase().to_string();
-        let iw = ui.measure(Face::SemiBold, f.len(19.0), &initial);
-        text(ui, f, Face::SemiBold, f.len(19.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(7.0),
-            paint(d::CONNECT), &initial);
+        if !server_icon(ui, row.logo, ax + side * 0.5, ay + side * 0.5, side) {
+            // No picture for this server: a lettered tile rather than an empty square.
+            ui.rounded(ax, ay, side, side, f.len(11.0), paint(d::CARD_BOTTOM));
+            let initial = row.name.chars().next().unwrap_or('?').to_uppercase().to_string();
+            let iw = ui.measure(Face::SemiBold, f.len(19.0), &initial);
+            text(ui, f, Face::SemiBold, f.len(19.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(7.0),
+                paint(d::CONNECT), &initial);
+        }
         text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), &row.name);
         text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
@@ -915,9 +962,31 @@ const ROW_TOP: f32 = 186.0;
 // ---------------------------------------------------------------------------------------------
 // Pieces
 
-/// A plate in the design's tint. The `Ui` has no blur of its own, so this is the tint over the
-/// background the caller already drew: the frosted look of the render, without the blur pass.
+/// A frosted plate: the blurred copy of the background, cropped to this plate, under the design's
+/// tint.
+///
+/// The `Ui` draws a whole picture and cannot crop one, so the blurred copy is scaled up until the
+/// plate's own region of it fills the plate, then clipped to the plate less its corner radius: the
+/// scissor is a rectangle, and clipping to the full plate would square off the corners.
 fn glass(ui: &mut Ui, rect: [f32; 4], radius: f32, tint: f32) {
+    let screen = SCREEN.with(std::cell::Cell::get);
+    let inset = [
+        rect[0] + radius * 0.6,
+        rect[1] + radius * 0.6,
+        rect[2] - radius * 1.2,
+        rect[3] - radius * 1.2,
+    ];
+    if inset[2] > 1.0 && inset[3] > 1.0 && screen[2] > 1.0 && screen[3] > 1.0 {
+        let _ = art::with("bg-blur", |p| {
+            let dw = screen[2] * screen[2] / inset[2];
+            let dh = screen[3] * screen[3] / inset[3];
+            let dx = inset[0] - (inset[0] - screen[0]) / screen[2] * dw;
+            let dy = inset[1] - (inset[1] - screen[1]) / screen[3] * dh;
+            ui.set_clip(Some(inset));
+            ui.image("rimefell-bg-blur", p.width, p.height, &p.rgba, dx, dy, dw, dh);
+            ui.set_clip(None);
+        });
+    }
     ui.rounded(rect[0], rect[1], rect[2], rect[3], radius, paint_a(0x0A1018, tint));
 }
 

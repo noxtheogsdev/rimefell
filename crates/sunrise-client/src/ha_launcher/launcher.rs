@@ -546,8 +546,11 @@ impl ApplicationHandler for Launcher {
         // is where a launch that succeeded clears: `action` sets `launching` and only `fail` ever
         // cleared it, which left the pill reading STARTING and Play dead for the rest of the
         // process every time the player came back from a game.
-        self.launching = false;
-        self.launch_pending_tick = false;
+        // Only when nothing is pending: a launch that has been tapped but has not reached its tick
+        // must survive being backgrounded, or the tap silently does nothing.
+        if !self.launch_pending_tick {
+            self.launching = false;
+        }
         self.configure_screen();
         if let Err(error) = self.open(events) {
             self.fail(error);

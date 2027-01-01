@@ -1,0 +1,90 @@
+//! The pictures the shell draws: the approved background, its blurred copy, and the six server
+//! icons.
+//!
+//! They are compiled into the binary rather than read through the APK's asset manager: the
+//! launcher already ships its atlas and fonts that way, and it keeps the JNI surface unchanged. A
+//! picture is decoded once, on its first use, and kept for the life of the process.
+
+use std::cell::RefCell;
+use std::io::Cursor;
+
+/// A decoded picture, in the RGBA order the `Ui` uploads.
+pub struct Picture {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// The bytes for a key. Keys are the ones the shell asks for, not file names.
+fn bytes(key: &str) -> Option<&'static [u8]> {
+    Some(match key {
+        "bg" => include_bytes!("../../../assets/rimefell/rimefell-bg.png"),
+        "bg-blur" => include_bytes!("../../../assets/rimefell/rimefell-bg-blur.png"),
+        "firemc" => include_bytes!("../../../assets/rimefell/logo-firemc.png"),
+        "minewind" => include_bytes!("../../../assets/rimefell/logo-minewind.png"),
+        "applemc" => include_bytes!("../../../assets/rimefell/logo-applemc.png"),
+        "battlepie" => include_bytes!("../../../assets/rimefell/logo-battlepie.png"),
+        "goldenelytra" => include_bytes!("../../../assets/rimefell/logo-goldenelytra.png"),
+        "nexcoremc" => include_bytes!("../../../assets/rimefell/logo-nexcoremc.png"),
+        _ => return None,
+    })
+}
+
+/// Decodes a PNG into RGBA. Palette and greyscale files are expanded first, so every picture comes
+/// out in one layout whatever the artist shipped.
+fn decode(bytes: &[u8]) -> Option<Picture> {
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buffer = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buffer).ok()?;
+    buffer.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buffer,
+        png::ColorType::Rgb => buffer
+            .chunks_exact(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        png::ColorType::Grayscale => buffer
+            .iter()
+            .flat_map(|g| [*g, *g, *g, 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => buffer
+            .chunks_exact(2)
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+        png::ColorType::Indexed => return None,
+    };
+    Some(Picture {
+        width: info.width,
+        height: info.height,
+        rgba,
+    })
+}
+
+thread_local! {
+    /// Decoded pictures, keyed by the same name the shell asks for. `None` records a key that has
+    /// no bytes or would not decode, so a missing picture is not retried every frame.
+    static CACHE: RefCell<Vec<(&'static str, Option<Box<Picture>>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Runs `f` with the picture for `key`, or does nothing when there is none. The closure runs while
+/// the picture is borrowed, which is what lets the `Ui` take the pixels by reference.
+pub fn with<T>(key: &'static str, f: impl FnOnce(&Picture) -> T) -> Option<T> {
+    CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if !cache.iter().any(|(name, _)| *name == key) {
+            cache.push((key, bytes(key).and_then(decode).map(Box::new)));
+        }
+        cache
+            .iter()
+            .find(|(name, _)| *name == key)
+            .and_then(|(_, picture)| picture.as_deref())
+            .map(f)
+    })
+}
+
+/// Whether a picture is available, without running a draw.
+pub fn has(key: &'static str) -> bool {
+    with(key, |_| ()).is_some()
+}

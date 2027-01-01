@@ -25,6 +25,7 @@ pub mod launcher;
 pub mod native_ime;
 pub mod notices;
 pub mod platform;
+pub mod rimefell_assets;
 pub mod rimefell_design;
 pub mod rimefell_ui;
 pub mod search_queue;
