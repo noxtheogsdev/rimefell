@@ -70,8 +70,9 @@ fn main() -> Result<()> {
             let view = View {
                 active: page,
                 account: "NoxTheOg",
-                online: None,
-                unread: None,
+                // The design's own figures, so the frames show the bar as it is meant to look.
+                online: Some(39_400),
+                unread: Some(12),
                 launching: false,
                 servers: &servers,
                 status: None,
