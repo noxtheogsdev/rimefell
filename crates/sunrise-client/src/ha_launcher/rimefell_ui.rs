@@ -74,6 +74,7 @@ pub struct View<'a> {
     pub status: Option<&'a str>,
 }
 
+#[derive(Clone, Debug)]
 pub struct ServerRow {
     pub name: String,
     pub ip: String,
