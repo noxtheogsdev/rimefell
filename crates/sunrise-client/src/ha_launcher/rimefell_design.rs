@@ -74,7 +74,7 @@ pub const HERO_GLOW_R: f32 = 760.;
 /// Type, in design pixels.
 pub const T_TITLE: f32 = 70.;
 pub const T_NAV: f32 = 22.;
-pub const T_HEAD: f32 = 23.;
+pub const T_HEAD: f32 = 18.5;
 pub const T_BODY: f32 = 20.;
 pub const T_SMALL: f32 = 18.;
 pub const T_TINY: f32 = 15.;

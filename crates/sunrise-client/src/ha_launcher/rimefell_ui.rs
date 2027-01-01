@@ -66,6 +66,8 @@ pub struct View<'a> {
     pub online: Option<u32>,
     /// Unread news, when something has counted them.
     pub unread: Option<u32>,
+    /// The game is starting: the pill says so instead of offering the same tap twice.
+    pub launching: bool,
     pub servers: &'a [ServerRow],
 }
 
@@ -155,6 +157,11 @@ impl Frame {
         if v > 0.0 && px <= 0.0 { 1.0 / self.density } else { px }
     }
 
+    /// Exactly one device pixel: a hairline that survives every density and stays a hairline.
+    fn rule(&self) -> f32 {
+        1.0 / self.density
+    }
+
     /// A length on the horizontal scale: widths.
     fn wid(&self, v: f32) -> f32 {
         self.px(v * self.sx)
@@ -175,9 +182,18 @@ fn paint_a(c: u32, a: f32) -> u32 {
     color::with_alpha(paint(c), a)
 }
 
-/// The `Ui` sets a string from the top of a 1.45 em line box; the design's numbers are baselines.
-/// Every string is drawn this much higher so the type lands where the render puts it.
-const BASELINE: f32 = 1.25;
+/// Geist's hhea metrics, which all four faces share: upem 1000, ascender 1005, descender -295.
+const UPEM: f32 = 1000.0;
+const ASCENT_EM: f32 = 1005.0 / UPEM;
+const DESCENT_EM: f32 = 295.0 / UPEM;
+/// The line box `Ui::text` builds, in em (`size * 1.45` in `android_control_theme`).
+const LINE_EM: f32 = 1.45;
+/// Where the baseline sits inside that box, in em: the glyph box is centred in the line box and the
+/// baseline is the ascent below its top. The design's numbers are baselines, so every string is
+/// drawn this much higher than the `Ui` is told. A face with different metrics makes this wrong, so
+/// the derivation is spelled out and asserted rather than written down as a magic number.
+const BASELINE: f32 = (LINE_EM - (ASCENT_EM + DESCENT_EM)) / 2.0 + ASCENT_EM;
+const _: () = assert!((BASELINE - 1.08).abs() < 0.001, "Geist's metrics changed: recompute BASELINE");
 
 fn text(ui: &mut Ui, _f: &Frame, face: Face, size: f32, x: f32, baseline: f32, color: u32, s: &str) -> f32 {
     ui.text(face, size, x, baseline - size * BASELINE, color, s)
@@ -251,14 +267,23 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     // The design's near-black field. The player's chosen background image goes over this once the
     // asset is wired; the plates below already sit on it either way.
     ui.fill(0.0, 0.0, w, h, paint(0x02040A));
+    // The glow belongs behind the banner only: clipped to it, it cannot wash over the panel or the
+    // news column the way three unclipped plates did.
+    let banner = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, d::HERO_H);
+    ui.set_clip(Some(banner));
     glow(ui, &f);
+    ui.set_clip(None);
 
     let mut hits = Vec::new();
     draw_rail(ui, &f, view.active, &mut hits);
     draw_top_bar(ui, &f, view);
     match view.active {
         0 => draw_home(ui, &f, view, &mut hits),
+        1 => draw_news_page(ui, &f, &mut hits),
         2 => draw_instances(ui, &f, &mut hits),
+        4 => draw_cosmetics(ui, &f, &mut hits),
+        5 => draw_themes(ui, &f, &mut hits),
+        6 => draw_screenshots(ui, &f, &mut hits),
         3 => draw_mods(ui, &f, &mut hits),
         7 => draw_servers_page(ui, &f, view, &mut hits),
         8 => draw_profile(ui, &f, view, &mut hits),
@@ -335,26 +360,35 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
 // Home
 
 fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    hero(ui, f, hits);
+    hero(ui, f, view, hits);
     servers_panel(ui, f, view, hits);
     news(ui, f, view, hits);
 }
 
-fn hero(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let r = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, d::HERO_H);
     glass(ui, r, f.len(d::HERO_R), d::PANEL_TINT);
     ui.border(r[0], r[1], r[2], r[3], f.len(d::HERO_R), paint_a(d::TEXT, d::HAIRLINE));
 
     // RIMEFELL <hexagon> CLIENT, fitted to the design's 613-px title box.
-    let title_size = f.len(d::T_TITLE);
     let a = "RIMEFELL";
     let b = "CLIENT";
-    let wa = ui.measure(Face::SemiBold, title_size, a);
-    let wb = ui.measure(Face::SemiBold, title_size, b);
-    let hex = f.len(36.0);
+    // Type is on the vertical scale and the box on the horizontal one, so at an aspect ratio away
+    // from 20:9 the wordmark would overflow: shrink the type until the group fits the box with its
+    // minimum gaps, rather than letting the gaps clamp and push CLIENT out past the hexagon.
     let box_w = f.wid(613.0);
-    let gap = ((box_w - wa - wb - hex) / 2.0).max(f.len(10.0));
-    let base = f.y(200.0);
+    let hex = f.len(36.0);
+    let min_gap = f.wid(10.0);
+    let mut title_size = f.len(d::T_TITLE);
+    let mut wa = ui.measure(Face::SemiBold, title_size, a);
+    let mut wb = ui.measure(Face::SemiBold, title_size, b);
+    while wa + wb + hex + min_gap * 2.0 > box_w && title_size > f.len(24.0) {
+        title_size -= f.len(1.0).max(0.5);
+        wa = ui.measure(Face::SemiBold, title_size, a);
+        wb = ui.measure(Face::SemiBold, title_size, b);
+    }
+    let gap = ((box_w - wa - wb - hex) / 2.0).max(min_gap);
+    let base = f.y(291.0);
     let tx = f.x(228.0);
     text(ui, f, Face::SemiBold, title_size, tx, base, paint(d::TEXT), a);
     hexagon(ui, f, tx + wa + gap, base - f.len(38.0), hex, paint(d::ACCENT));
@@ -365,10 +399,11 @@ fn hero(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     ui.rounded(pill[0], pill[1], pill[2], pill[3], pill[3] / 2.0, paint_a(d::ACCENT, d::ACCENT_WASH));
     ui.border(pill[0], pill[1], pill[2], pill[3], pill[3] / 2.0, paint(d::ACCENT));
     let tri = f.len(11.0);
-    let tx0 = pill[0] + f.len(28.0);
+    let tx0 = pill[0] + f.wid(28.0);
     let ty0 = pill[1] + pill[3] / 2.0;
-    ui.fill(tx0, ty0 - tri, tri, tri * 2.0, paint(d::ACCENT));
-    text(ui, f, Face::Medium, f.len(d::T_PILL), tx0 + f.len(26.0), ty0 + f.len(9.0), paint(d::ACCENT), "LAUNCH GAME");
+    play_glyph(ui, tx0, ty0, tri, paint(d::ACCENT));
+    let label = if view.launching { "STARTING…" } else { "LAUNCH GAME" };
+    text(ui, f, Face::Medium, f.len(d::T_PILL), tx0 + f.wid(26.0), ty0 + f.len(9.0), paint(d::ACCENT), label);
     hit(hits, pill, Act::Launch);
 
     text(ui, f, Face::Regular, f.len(d::T_BODY), f.x(224.0), f.y(425.0),
@@ -402,13 +437,14 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let head = f.y(d::PANEL_Y + 118.0);
     let size = f.len(d::T_HEAD);
     let w0 = text(ui, f, Face::Medium, size, f.x(d::PANEL_X + 30.0), head, paint(d::TEXT), "Servers");
-    text(ui, f, Face::Regular, f.len(d::T_SMALL), f.x(d::PANEL_X + 30.0) + w0 + f.len(8.0), head,
-        paint(d::CONNECT), &format!("(India · {})", d::INDIA_TOTAL));
+    text(ui, f, Face::Regular, f.len(d::T_SMALL), f.x(d::PANEL_X + 30.0) + w0 + f.wid(8.0), head,
+        paint(d::CONNECT), &format!("(India · {})", view.servers.len()));
     let link = "All servers";
     let lw = ui.measure(Face::Regular, f.len(d::T_SMALL), link);
     let lx = f.x(d::RIGHT) - f.len(30.0) - lw;
     text(ui, f, Face::Regular, f.len(d::T_SMALL), lx, head, paint_a(d::TEXT, d::TEXT_DIM), link);
-    hit(hits, [lx, head - f.len(d::T_SMALL), lw, f.len(d::T_SMALL) * 1.6], Act::ServersAll);
+    let link_h = f.len(d::T_SMALL);
+    hit(hits, [lx, head - link_h, lw, link_h * 1.35], Act::ServersAll);
 
     // Rows, clipped to the panel: the list can be longer than the plate.
     let clip = f.rect(d::PANEL_X + 1.0, d::PANEL_Y + 136.0, d::PANEL_W - 2.0, d::PANEL_H - 146.0);
@@ -426,7 +462,7 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 
         let pw = f.wid(100.0);
         let ph = f.len(36.0);
-        let px = f.x(d::RIGHT) - f.len(30.0) - pw;
+        let px = f.x(d::RIGHT) - f.wid(30.0) - pw;
         let py = cy - ph / 2.0;
         ui.border(px, py, pw, ph, f.len(9.0), paint(d::CONNECT));
         let label = "Connect";
@@ -452,7 +488,8 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let lx = f.x(d::RIGHT) - f.len(18.0) - lw;
     text(ui, f, Face::Regular, f.len(d::T_SMALL), lx, base, paint_a(d::TEXT, d::TEXT_DIM), link);
     chevron_right(ui, f, f.x(d::RIGHT) - f.len(12.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
-    hit(hits, [lx, base - f.len(d::T_SMALL), lw + f.len(20.0), f.len(d::T_SMALL) * 1.6], Act::NewsAll);
+    let link_h = f.len(d::T_SMALL);
+    hit(hits, [lx, base - link_h, lw + f.wid(20.0), link_h * 1.35], Act::NewsAll);
 
     let cards = [
         ("Advent Calendar", "Day 1 is live"),
@@ -468,13 +505,16 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         let r = f.rect(x, y, d::CARD_W, d::CARD_H);
         // The card is a lit plate: the design's top colour, dimming towards the bottom.
         ui.rounded(r[0], r[1], r[2], r[3], f.len(d::CARD_R), paint(d::CARD_TOP));
-        let lower = f.rect(x, y + d::CARD_H * 0.55, d::CARD_W, d::CARD_H * 0.45);
-        ui.rounded(lower[0], lower[1], lower[2], lower[3], f.len(d::CARD_R), paint(d::CARD_BOTTOM));
+        for (band, alpha) in [(0.45_f32, 0.35_f32), (0.65, 0.7), (0.82, 1.0)] {
+            let lower = f.rect(x, y + d::CARD_H * band, d::CARD_W, d::CARD_H * (1.0 - band));
+            ui.rounded(lower[0], lower[1], lower[2], lower[3], f.len(d::CARD_R),
+                paint_a(d::CARD_BOTTOM, alpha));
+        }
 
         let dot = f.len(6.5);
         ui.rounded(r[0] + f.len(17.0) - dot, r[1] + f.len(17.0) - dot, dot * 2.0, dot * 2.0, dot, paint(d::LIVE));
-        text(ui, f, Face::Medium, f.len(18.0), r[0] + f.len(22.0), r[1] + f.len(107.0), paint(d::TEXT), title);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.len(22.0), r[1] + f.len(131.0),
+        text(ui, f, Face::Medium, f.len(18.0), r[0] + f.wid(22.0), r[1] + f.len(107.0), paint(d::TEXT), title);
+        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(22.0), r[1] + f.len(131.0),
             paint_a(d::TEXT, d::TEXT_DIM), sub);
 
         let cx = r[0] + r[2] - f.len(28.0);
@@ -489,8 +529,9 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 // ---------------------------------------------------------------------------------------------
 // The other pages
 
-/// The page heading: title, subtitle and one action button.
-fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str, hits: &mut Vec<Hit>) {
+/// The page heading: title, subtitle and one action button. Returns the button's rectangle so the
+/// page can give it its own action instead of the generic one.
+fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str) -> Option<[f32; 4]> {
     text(ui, f, Face::SemiBold, f.len(44.0), f.x(d::LEFT), f.y(123.0), paint(d::TEXT), title);
     if !subtitle.is_empty() {
         text(ui, f, Face::Regular, f.len(d::T_BODY), f.x(d::LEFT), f.y(151.0),
@@ -505,8 +546,9 @@ fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str, 
         ui.border(bx, by, bw, bh, f.len(12.0), paint(d::ACCENT));
         let lw = ui.measure(Face::Medium, f.len(18.0), action);
         text(ui, f, Face::Medium, f.len(18.0), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0), paint(d::ACCENT), action);
-        hit(hits, [bx, by, bw, bh], Act::PageAction);
+        return Some([bx, by, bw, bh]);
     }
+    None
 }
 
 /// One plate holding `count` rows with hairlines between them, as the renders draw a list.
@@ -517,7 +559,7 @@ fn rows_plate(ui: &mut Ui, f: &Frame, count: usize) -> [f32; 4] {
     ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
     for i in 1..count {
         let y = f.y(ROW_TOP + ROW_H * i as f32);
-        ui.fill(r[0] + f.len(24.0), y, r[2] - f.len(48.0), f.len(1.0), paint_a(d::TEXT, 0.07));
+        ui.fill(r[0] + f.wid(24.0), y, r[2] - f.wid(48.0), f.rule(), paint_a(d::TEXT, 0.07));
     }
     r
 }
@@ -540,7 +582,9 @@ fn toggle(ui: &mut Ui, f: &Frame, right: f32, cy: f32, on: bool) {
 }
 
 fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Mods", "Survival · 259 mods, 41 enabled", "Browse mods", hits);
+    if let Some(rect) = page_head(ui, f, "Mods", "Survival · 259 mods, 41 enabled", "Browse mods") {
+        hit(hits, rect, Act::PageAction);
+    }
     let mods: [(&str, &str, bool); 6] = [
         ("Sodium", "0.6.9 · rendering", true),
         ("Iris Shaders", "1.6.1 · rendering", true),
@@ -552,8 +596,8 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     rows_plate(ui, f, mods.len());
     for (i, (name, note, on)) in mods.iter().enumerate() {
         let r = row_rect(f, i);
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.len(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.len(26.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), note);
         toggle(ui, f, r[0] + r[2] - f.len(26.0), r[1] + r[3] / 2.0, *on);
         hit(hits, r, Act::Row(i));
@@ -561,7 +605,9 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Instances", "4 installed", "+ New instance", hits);
+    if let Some(rect) = page_head(ui, f, "Instances", "4 installed", "+ New instance") {
+        hit(hits, rect, Act::PageAction);
+    }
     // (letter, tint, name, note, badge, default?)
     let rows: [(&str, u32, &str, &str, &str, bool); 4] = [
         ("S", 0x3DDC84, "Survival", "1.21.9 · Fabric 0.17.2 · 4 GB", "", true),
@@ -573,25 +619,25 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     for (i, (letter, tint, name, note, badge, is_default)) in rows.iter().enumerate() {
         let r = row_rect(f, i);
         let side = f.len(40.0);
-        let ax = r[0] + f.len(26.0);
+        let ax = r[0] + f.wid(26.0);
         let ay = r[1] + (r[3] - side) / 2.0;
         ui.rounded(ax, ay, side, side, f.len(11.0), paint(*tint));
         let lw = ui.measure(Face::SemiBold, f.len(20.0), letter);
         text(ui, f, Face::SemiBold, f.len(20.0), ax + (side - lw) / 2.0, ay + side / 2.0 + f.len(7.0),
             paint(0x0B0F16), letter);
-        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.len(18.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), ax + side + f.len(18.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), note);
 
         let play_w = f.wid(90.0);
         let play_h = f.len(40.0);
-        let px = r[0] + r[2] - f.len(26.0) - play_w;
+        let px = r[0] + r[2] - f.wid(26.0) - play_w;
         let py = r[1] + (r[3] - play_h) / 2.0;
         let label = "Play";
         let lw2 = ui.measure(Face::Medium, f.len(17.0), label);
         if *is_default {
             let bw = f.wid(88.0);
-            let bx = px - f.len(12.0) - bw;
+            let bx = px - f.wid(12.0) - bw;
             ui.rounded(bx, py, bw, play_h, f.len(9.0), paint_a(d::TEXT, 0.10));
             let dl = "Default";
             let dlw = ui.measure(Face::Medium, f.len(14.0), dl);
@@ -599,7 +645,7 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
                 paint_a(d::TEXT, d::TEXT_DIM), dl);
         } else if !badge.is_empty() {
             let bw = f.wid(140.0);
-            let bx = px - f.len(12.0) - bw;
+            let bx = px - f.wid(12.0) - bw;
             ui.rounded(bx, py, bw, play_h, f.len(9.0), paint_a(d::TEXT, 0.10));
             let blw = ui.measure(Face::Medium, f.len(14.0), badge);
             text(ui, f, Face::Medium, f.len(14.0), bx + (bw - blw) / 2.0, py + play_h / 2.0 + f.len(5.0),
@@ -614,7 +660,9 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 fn draw_store(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Store", "Cosmetics and ranks", "My orders", hits);
+    if let Some(rect) = page_head(ui, f, "Store", "Cosmetics and ranks", "My orders") {
+        hit(hits, rect, Act::PageAction);
+    }
     let items = [("Winter Cape", "₹149"), ("Ember Wings", "₹249"), ("Rimefell+", "₹499 / month")];
     let gap = 25.0;
     let w = (d::RIGHT - d::LEFT - gap * 2.0) / 3.0;
@@ -622,37 +670,38 @@ fn draw_store(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let r = f.rect(d::LEFT + i as f32 * (w + gap), ROW_TOP, w, 162.0);
         ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
         ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
-        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.len(26.0), r[1] + f.len(102.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(17.0), r[0] + f.len(26.0), r[1] + f.len(135.0),
+        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.wid(26.0), r[1] + f.len(102.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(17.0), r[0] + f.wid(26.0), r[1] + f.len(135.0),
             paint_a(d::TEXT, d::TEXT_DIM), price);
         hit(hits, r, Act::Row(i));
     }
 }
 
 fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Profile", "Microsoft account", "Sign out", hits);
-    hit(hits, [f.x(d::RIGHT) - f.wid(150.0), f.y(79.0), f.wid(150.0), f.len(50.0)], Act::SignOut);
+    if let Some(rect) = page_head(ui, f, "Profile", "Microsoft account", "Sign out") {
+        hit(hits, rect, Act::SignOut);
+    }
 
     let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, 219.0);
     ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
     ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
 
     let side = f.len(68.0);
-    let ax = r[0] + f.len(30.0);
+    let ax = r[0] + f.wid(30.0);
     let ay = r[1] + f.len(26.0);
     ui.rounded(ax, ay, side, side, f.len(16.0), paint(0x4A90D9));
     let initial = view.account.chars().next().unwrap_or('R').to_uppercase().to_string();
     let iw = ui.measure(Face::SemiBold, f.len(30.0), &initial);
     text(ui, f, Face::SemiBold, f.len(30.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(10.0),
         paint(0xF7F9FC), &initial);
-    text(ui, f, Face::SemiBold, f.len(26.0), ax + side + f.len(22.0), r[1] + f.len(58.0),
+    text(ui, f, Face::SemiBold, f.len(26.0), ax + side + f.wid(22.0), r[1] + f.len(58.0),
         paint(d::TEXT), view.account);
-    text(ui, f, Face::Regular, f.len(16.0), ax + side + f.len(22.0), r[1] + f.len(84.0),
+    text(ui, f, Face::Regular, f.len(16.0), ax + side + f.wid(22.0), r[1] + f.len(84.0),
         paint_a(d::TEXT, d::TEXT_DIM), "Rimefell Client 0.2.0 · Java 21");
 
     let stats = [("126h", "PLAY TIME"), ("4", "INSTANCES"), ("41", "MODS ON"), ("2", "FRIENDS")];
     for (i, (value, label)) in stats.iter().enumerate() {
-        let sx = r[0] + f.len(30.0) + i as f32 * f.wid(108.0);
+        let sx = r[0] + f.wid(30.0) + i as f32 * f.wid(108.0);
         text(ui, f, Face::SemiBold, f.len(22.0), sx, r[1] + f.len(160.0), paint(d::TEXT), value);
         text(ui, f, Face::Medium, f.len(12.0), sx, r[1] + f.len(184.0),
             paint_a(d::TEXT, d::TEXT_FAINT), label);
@@ -660,20 +709,24 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 }
 
 fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Servers", "Indian servers, sorted by who is on now", "Refresh", hits);
-    rows_plate(ui, f, view.servers.len().max(1));
-    for (i, row) in view.servers.iter().enumerate() {
+    if let Some(rect) = page_head(ui, f, "Servers", "Indian servers, sorted by who is on now", "Refresh") {
+        hit(hits, rect, Act::PageAction);
+    }
+    let shown = view.servers.len().max(1).min(9);
+    rows_plate(ui, f, shown);
+    ui.set_clip(Some(f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32)));
+    for (i, row) in view.servers.iter().take(shown).enumerate() {
         let r = row_rect(f, i);
         let side = f.len(40.0);
-        let ax = r[0] + f.len(26.0);
+        let ax = r[0] + f.wid(26.0);
         let ay = r[1] + (r[3] - side) / 2.0;
         ui.rounded(ax, ay, side, side, f.len(11.0), paint(d::CARD_BOTTOM));
         let initial = row.name.chars().next().unwrap_or('?').to_uppercase().to_string();
         let iw = ui.measure(Face::SemiBold, f.len(19.0), &initial);
         text(ui, f, Face::SemiBold, f.len(19.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(7.0),
             paint(d::CONNECT), &initial);
-        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.len(18.0), r[1] + f.len(34.0), paint(d::TEXT), &row.name);
-        text(ui, f, Face::Regular, f.len(15.0), ax + side + f.len(18.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), &row.name);
+        text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
         let count = row.count();
         let cw = ui.measure(Face::Regular, f.len(16.0), &count);
@@ -681,17 +734,20 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
             paint_a(d::TEXT, d::TEXT_DIM), &count);
         let pw = f.wid(120.0);
         let ph = f.len(38.0);
-        let px = r[0] + r[2] - f.len(30.0) - pw;
+        let px = r[0] + r[2] - f.wid(30.0) - pw;
         let py = r[1] + (r[3] - ph) / 2.0;
         ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
         let lw = ui.measure(Face::Medium, f.len(16.0), "Connect");
         text(ui, f, Face::Medium, f.len(16.0), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Connect");
         hit(hits, [px, py, pw, ph], Act::Connect(i));
     }
+    ui.set_clip(None);
 }
 
 fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Settings", "Everything for the launcher and the game", "Reset", hits);
+    if let Some(rect) = page_head(ui, f, "Settings", "Everything for the launcher and the game", "Reset") {
+        hit(hits, rect, Act::PageAction);
+    }
     let cards = [
         ("Video Settings", "Rendering, resolution and performance", Glyph::Themes),
         ("Launcher Settings", "Theme customization, profiles, DPI scale and preferences", Glyph::Settings),
@@ -711,12 +767,13 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let r = f.rect(x, y, w, h);
         ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
         ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
-        glyph(ui, f, *glyph_kind, r[0] + f.len(92.0), r[1] + r[3] / 2.0, f.len(11.0),
+        settings_glyph(ui, f, i, r[0] + f.wid(92.0), r[1] + r[3] / 2.0, f.len(11.0),
             paint_a(d::TEXT, d::TEXT_DIM));
-        ui.fill(r[0] + f.len(170.0), r[1] + f.len(30.0), f.len(1.0), r[3] - f.len(60.0),
+        let _ = glyph_kind;
+        ui.fill(r[0] + f.wid(170.0), r[1] + f.len(30.0), f.rule(), r[3] - f.len(60.0),
             paint_a(d::TEXT, d::HAIRLINE));
-        text(ui, f, Face::Medium, f.len(22.0), r[0] + f.len(201.0), r[1] + f.len(59.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.len(201.0), r[1] + f.len(85.0),
+        text(ui, f, Face::Medium, f.len(22.0), r[0] + f.wid(201.0), r[1] + f.len(59.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.wid(201.0), r[1] + f.len(85.0),
             paint_a(d::TEXT, d::TEXT_DIM), note);
         hit(hits, r, Act::SettingsCard(i));
     }
@@ -727,19 +784,19 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let bw = f.wid(96.0);
         let bh = f.len(40.0);
         bx -= bw;
-        let by = f.y(944.0);
+        let by = f.y(d::DESIGN_H - 64.0 + 12.0);
         ui.rounded(bx, by, bw, bh, f.len(12.0), paint_a(d::TEXT, d::TILE_FILL));
         ui.border(bx, by, bw, bh, f.len(12.0), paint_a(d::TEXT, d::TILE_LINE));
         let lw = ui.measure(Face::Medium, f.len(17.0), label);
         text(ui, f, Face::Medium, f.len(17.0), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), label);
         hit(hits, [bx, by, bw, bh], Act::Footer(i));
-        bx -= f.len(10.0);
+        bx -= f.wid(10.0);
     }
 }
 
 fn draw_help(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    page_head(ui, f, "Help", "Guides and shortcuts", "", hits);
+    let _ = page_head(ui, f, "Help", "Guides and shortcuts", "");
     let rows = [
         ("Getting started", "Prepare the game files and launch for the first time"),
         ("Controls", "Touch layout, controllers and the keyboard"),
@@ -749,27 +806,123 @@ fn draw_help(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     rows_plate(ui, f, rows.len());
     for (i, (name, note)) in rows.iter().enumerate() {
         let r = row_rect(f, i);
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.len(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.len(26.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), note);
         hit(hits, r, Act::Row(i));
     }
 }
 
+/// A card in the pages' shared grammar: a lit plate, a title, a note, and an optional swatch.
+fn card(ui: &mut Ui, f: &Frame, r: [f32; 4], title: &str, note: &str, swatch: Option<u32>) {
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
+    ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
+    if let Some(colour) = swatch {
+        let side = f.len(96.0);
+        ui.rounded(r[0] + f.wid(26.0), r[1] + f.len(24.0), side, side, f.len(16.0), paint(colour));
+        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.wid(26.0), r[1] + side + f.len(52.0),
+            paint(d::TEXT), title);
+        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.wid(26.0), r[1] + side + f.len(78.0),
+            paint_a(d::TEXT, d::TEXT_DIM), note);
+    } else {
+        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.wid(26.0), r[1] + f.len(102.0), paint(d::TEXT), title);
+        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.wid(26.0), r[1] + f.len(132.0),
+            paint_a(d::TEXT, d::TEXT_DIM), note);
+    }
+}
+
+/// News: the same six stories as Home, as a 2 by 3 grid of cards.
+fn draw_news_page(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    if let Some(rect) = page_head(ui, f, "Latest News", "12 unread", "Mark all read") {
+        hit(hits, rect, Act::PageAction);
+    }
+    let cards = [
+        ("Advent Calendar", "Day 1 is live"),
+        ("Version 26.4", "What changed"),
+        ("Host your server", "Partner offer"),
+        ("Winter cosmetics", "New in store"),
+        ("Christmas bundle", "Limited run"),
+        ("Rimefell 0.2.0", "Release notes"),
+    ];
+    let gap_x = 23.0;
+    let gap_y = 19.0;
+    let w = (d::RIGHT - d::LEFT - gap_x) / 2.0;
+    let top = 186.0;
+    let h = 135.0;
+    for (i, (title, note)) in cards.iter().enumerate() {
+        let x = d::LEFT + (i % 2) as f32 * (w + gap_x);
+        let y = top + (i / 2) as f32 * (h + gap_y);
+        let r = f.rect(x, y, w, h);
+        card(ui, f, r, title, note, None);
+        hit(hits, r, Act::News(i));
+    }
+}
+
+/// Cosmetics: four cards, each a large colour swatch with what it is and whether it is worn.
+fn draw_cosmetics(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    if let Some(rect) = page_head(ui, f, "Cosmetics", "Capes, wings and hats for your character", "Browse") {
+        hit(hits, rect, Act::PageAction);
+    }
+    let items: [(&str, &str, u32); 4] = [
+        ("Slate Cape", "Equipped", 0x5A6B7C),
+        ("Lime Wings", "Equip", 0xB6FF3D),
+        ("Crimson Hat", "Equip", 0xC0392B),
+        ("Violet Trail", "Locked", 0x7A4FBF),
+    ];
+    let gap = 23.0;
+    let w = (d::RIGHT - d::LEFT - gap * 3.0) / 4.0;
+    for (i, (title, note, colour)) in items.iter().enumerate() {
+        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 300.0);
+        card(ui, f, r, title, note, Some(*colour));
+        hit(hits, r, Act::Row(i));
+    }
+}
+
+/// Themes: the same card grammar, a swatch for each look.
+fn draw_themes(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    if let Some(rect) = page_head(ui, f, "Themes", "Colour and shape for the whole launcher", "Import") {
+        hit(hits, rect, Act::PageAction);
+    }
+    let items: [(&str, &str, u32); 3] = [
+        ("Rimefell Night", "Active", 0x0B1524),
+        ("Classic", "Installed", 0x2D2056),
+        ("Paper", "Not installed", 0xE8E2D4),
+    ];
+    let gap = 23.0;
+    let w = (d::RIGHT - d::LEFT - gap * 2.0) / 3.0;
+    for (i, (title, note, colour)) in items.iter().enumerate() {
+        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 300.0);
+        card(ui, f, r, title, note, Some(*colour));
+        hit(hits, r, Act::Row(i));
+    }
+}
+
+/// Screenshots: the same cards, with the empty state as one wide card.
+fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    if let Some(rect) = page_head(ui, f, "Screenshots", "What you have captured in game", "Open folder") {
+        hit(hits, rect, Act::PageAction);
+    }
+    let r = f.rect(d::LEFT, 186.0, d::RIGHT - d::LEFT, 180.0);
+    card(ui, f, r, "No screenshots yet", "They appear here after you take one in game", None);
+    hit(hits, r, Act::Row(0));
+}
+
 /// The pages the shell draws as a list of rows: News, Cosmetics, Themes, Screenshots.
 fn draw_list_page(ui: &mut Ui, f: &Frame, page: usize, hits: &mut Vec<Hit>) {
     let (title, subtitle, action) = page_copy(page);
-    page_head(ui, f, title, subtitle, action, hits);
+    if let Some(rect) = page_head(ui, f, title, subtitle, action) {
+        hit(hits, rect, Act::PageAction);
+    }
     let rows = page_rows(page);
     rows_plate(ui, f, rows.len());
     for (i, (name, note)) in rows.iter().enumerate() {
         let r = row_rect(f, i);
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.len(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.len(26.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), note);
         let pw = f.wid(120.0);
         let ph = f.len(38.0);
-        let px = r[0] + r[2] - f.len(30.0) - pw;
+        let px = r[0] + r[2] - f.wid(30.0) - pw;
         let py = r[1] + (r[3] - ph) / 2.0;
         ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
         let lw = ui.measure(Face::Medium, f.len(16.0), "Open");
@@ -854,17 +1007,86 @@ fn crown(ui: &mut Ui, f: &Frame, x: f32, y: f32, color: u32) {
 }
 
 fn hexagon(ui: &mut Ui, f: &Frame, x: f32, y: f32, size: f32, color: u32) {
-    // Outline only: six short edges, the design's cube.
-    let t = f.len(3.0);
-    let half = size / 2.0;
-    let q = size / 4.0;
-    ui.fill(x + q, y, half, t, color);
-    ui.fill(x + q, y + size - t, half, t, color);
-    ui.fill(x, y + q, t, half, color);
-    ui.fill(x + size - t, y + q, t, half, color);
-    ui.fill(x + q - t, y + q, t * 1.4, half, color);
-    ui.fill(x + size - q, y + q, t * 1.4, half, color);
-    ui.fill(x + q, y + q, half, t, color);
+    // A flat-top hexagon outline: six edges, each stepped, so it reads as a line at any size.
+    let r = size * 0.5;
+    let t = f.len(2.4).max(f.rule());
+    let pts: [(f32, f32); 6] = [
+        (x - r, y),
+        (x - r * 0.5, y - r * 0.87),
+        (x + r * 0.5, y - r * 0.87),
+        (x + r, y),
+        (x + r * 0.5, y + r * 0.87),
+        (x - r * 0.5, y + r * 0.87),
+    ];
+    for i in 0..6 {
+        let (x0, y0) = pts[i];
+        let (x1, y1) = pts[(i + 1) % 6];
+        segment(ui, x0, y0, x1, y1, t, color);
+    }
+}
+
+/// One straight line, stepped: the `Ui` has no rotation, so a line is a run of small squares.
+fn segment(ui: &mut Ui, x0: f32, y0: f32, x1: f32, y1: f32, t: f32, color: u32) {
+    let dx = x1 - x0;
+    let dy = y1 - y0;
+    let len = dx.abs().max(dy.abs());
+    let steps = (len / (t * 0.6).max(0.5)).ceil().max(1.0) as usize;
+    for i in 0..=steps {
+        let k = i as f32 / steps as f32;
+        ui.fill(x0 + dx * k - t * 0.5, y0 + dy * k - t * 0.5, t, t, color);
+    }
+}
+
+/// A filled triangle pointing right: the play mark, row by row.
+fn play_glyph(ui: &mut Ui, x: f32, y: f32, size: f32, color: u32) {
+    let h = size * 2.0;
+    let rows = 10;
+    let step = h / rows as f32;
+    for i in 0..rows {
+        let k = (i as f32 + 0.5) / rows as f32;
+        let w = size * (1.0 - (2.0 * k - 1.0).abs());
+        if w > 0.0 {
+            ui.fill(x, y - h * 0.5 + i as f32 * step, w, step, color);
+        }
+    }
+}
+
+/// The settings cards' own glyphs, one per card: video, sliders, touch, flask, sheet, account.
+fn settings_glyph(ui: &mut Ui, f: &Frame, card: usize, cx: f32, cy: f32, s: f32, color: u32) {
+    let t = f.len(2.0).max(f.rule());
+    match card {
+        0 => {
+            ui.border(cx - s, cy - s * 0.8, s * 2.0, s * 1.6, f.len(4.0), color);
+            play_glyph(ui, cx - s * 0.2, cy, s * 0.45, color);
+        }
+        1 => {
+            for i in 0..3 {
+                let y = cy - s * 0.7 + i as f32 * s * 0.7;
+                ui.fill(cx - s, y, s * 2.0, t, color);
+                let kx = cx - s + (i as f32 + 0.5) * s * 0.7;
+                ui.fill(kx, y - s * 0.22, t * 2.0, s * 0.44, color);
+            }
+        }
+        2 => {
+            ui.border(cx - s * 0.8, cy - s, s * 1.6, s * 2.0, f.len(5.0), color);
+            ui.fill(cx - t * 0.5, cy - s * 0.2, t, s * 0.6, color);
+        }
+        3 => {
+            segment(ui, cx - s * 0.3, cy - s, cx - s * 0.3, cy + s, t, color);
+            segment(ui, cx - s * 0.3, cy + s * 0.4, cx + s * 0.7, cy + s, t, color);
+            segment(ui, cx + s * 0.7, cy + s, cx + s * 0.7, cy + s * 0.2, t, color);
+        }
+        4 => {
+            ui.border(cx - s * 0.7, cy - s, s * 1.4, s * 2.0, f.len(3.0), color);
+            for i in 0..3 {
+                ui.fill(cx - s * 0.4, cy - s * 0.6 + i as f32 * s * 0.5, s * 0.8, t, color);
+            }
+        }
+        _ => {
+            ui.rounded(cx - s * 0.35, cy - s, s * 0.7, s * 0.7, s * 0.35, color);
+            ui.fill(cx - s * 0.8, cy + s * 0.15, s * 1.6, s * 0.85, color);
+        }
+    }
 }
 
 fn quick_glyph(ui: &mut Ui, f: &Frame, i: usize, cx: f32, cy: f32, s: f32) {

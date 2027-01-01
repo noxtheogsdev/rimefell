@@ -1374,12 +1374,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         // the whole frame itself: its rail, its top bar and its page. Every overlay keeps the
         // legacy frame below, because the overlays are what let the player sign in, choose a
         // folder and read errors, and they are drawn against that frame.
-        if !has_any_modal
-            && !self.diagnostics_modal_open
-            && !self.catalog.busy()
-            && self.worker.is_none()
-            && !self.launching
-        {
+        if !has_any_modal && !self.diagnostics_modal_open && !self.catalog.busy() && self.worker.is_none() {
             use crate::ha_launcher::rimefell_ui;
             self.targets.clear();
             let account = self
@@ -1394,6 +1389,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 // Nothing reports either of these yet: an absent readout is honest, a zero is not.
                 online: None,
                 unread: None,
+                launching: self.launching,
                 servers: &servers,
             };
             let safe = Self::rimefell_safe_area(ui.density);
