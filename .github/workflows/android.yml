@@ -63,7 +63,7 @@ jobs:
           SUNRISE_ANDROID_STORE_PASSWORD: ${{ secrets.FROST_STORE_PASSWORD }}
           SUNRISE_ANDROID_KEY_PASSWORD: ${{ secrets.FROST_KEY_PASSWORD }}
         run: |
-          python packaging/android/build_apk.py --abi arm64-v8a --profile fast
+          python packaging/android/build_apk.py --abi arm64-v8a --profile quick
           ls -la target/android/*.apk
           APK=$(ls target/android/rimefell-*.apk | head -1)
           NAME=$(basename "$APK")
