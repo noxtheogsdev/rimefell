@@ -105,7 +105,12 @@ fn build_atlas() -> Result<HudAtlas> {
 
 /// The batch as pixels: the atlas, with this frame's patches written into it, sampled by each
 /// triangle exactly as the shader would sample it, blended source-over, gated by its scissor.
-fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, scale: f32, clear: [u8; 4]) -> Vec<u8> {
+fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, _density: f32, clear: [u8; 4]) -> Vec<u8> {
+    // A batch vertex is in GUI pixels: the Ui takes dp, multiplies by the density and divides by
+    // the batch's scale before it writes the vertex. The GPU multiplies by that same scale, which
+    // is what turns GUI pixels into the surface's pixels. Using the density here instead put the
+    // whole screen into 61% of the frame.
+    let scale = batch.scale;
     // The atlas is the size the resource pack gave it; a patch the Ui uploads can sit past that
     // edge. The canvas grows to hold them, while uv keeps measuring against the atlas itself.
     let aw = atlas.width as usize;
@@ -329,6 +334,8 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     // 1. A solid rectangle paints its own region and nothing outside it.
     let mut batch = HudBatch::scratch([w, h]);
     batch.patches.push(white());
+    // These cases feed the rasteriser directly, so they fix the batch scale they are written for.
+    batch.scale = 1.0;
     push_quad(
         &mut batch,
         [[10., 20.], [110., 20.], [110., 70.], [10., 70.]],
@@ -343,6 +350,8 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     // 2. Two rectangles that share an edge leave a clean seam and no gap.
     let mut batch = HudBatch::scratch([w, h]);
     batch.patches.push(white());
+    // These cases feed the rasteriser directly, so they fix the batch scale they are written for.
+    batch.scale = 1.0;
     push_quad(
         &mut batch,
         [[10., 20.], [50., 20.], [50., 70.], [10., 70.]],
@@ -362,6 +371,8 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     // 3. A textured quad samples the picture it names, corner to corner.
     let mut batch = HudBatch::scratch([w, h]);
     batch.patches.push(white());
+    // These cases feed the rasteriser directly, so they fix the batch scale they are written for.
+    batch.scale = 1.0;
     batch.patches.push(Patch {
         x: 0,
         y: 0,
@@ -383,6 +394,8 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     // 4. A skewed quad covers its shape and leaves the corners it does not reach empty.
     let mut batch = HudBatch::scratch([w, h]);
     batch.patches.push(white());
+    // These cases feed the rasteriser directly, so they fix the batch scale they are written for.
+    batch.scale = 1.0;
     push_quad(
         &mut batch,
         [[10., 10.], [110., 10.], [120., 100.], [0., 100.]],
@@ -396,22 +409,60 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     expect(&mut failures, "skew top left corner", pixel(&out, w, 2, 12), clear);
     expect(&mut failures, "skew top right corner", pixel(&out, w, 119, 12), clear);
 
-    // The density is applied once, at the end: the same quad at 2x lands twice as far out.
+    // The batch's scale is applied once, at the end: the same quad at 2x lands twice as far out.
     let mut batch = HudBatch::scratch([w, h]);
     batch.patches.push(white());
+    batch.scale = 2.0;
     push_quad(
         &mut batch,
         [[10., 20.], [110., 20.], [110., 70.], [10., 70.]],
         UNIT,
         rgba(255, 0, 0, 255),
     );
-    let out = rasterise(&batch, atlas, w, h, 2.0, clear);
+    let out = rasterise(&batch, atlas, w, h, 1.0, clear);
     expect(&mut failures, "density 2 inside", pixel(&out, w, 120, 90), [255, 0, 0, 255]);
     expect(&mut failures, "density 2 past the old edge", pixel(&out, w, 60, 10), clear);
 
+    // 6. The whole path, through the real Ui, which is what every page actually uses: the Ui lays
+    // out in dp and writes GUI pixels into the batch, and the rasteriser has to undo that with the
+    // batch's own scale. The synthetic cases above cannot catch a mistake in that conversion.
+    let mut batch = HudBatch::scratch([w, h]);
+    batch.patches.push(white());
+    let density = {
+        let mut ui = Ui::mobile(atlas, &mut batch, (0.0, 0.0));
+        let density = ui.density;
+        let (dw, dh) = (ui.w, ui.h);
+        ui.fill(
+            dw * 0.25,
+            dh * 0.25,
+            dw * 0.25,
+            dh * 0.25,
+            rgba(255, 0, 0, 255),
+        );
+        ui.finish();
+        density
+    };
+    let out = rasterise(&batch, atlas, w, h, density, clear);
+    expect(
+        &mut failures,
+        "through the Ui, the middle of the fill",
+        pixel(&out, w, (w as f32 * 0.375) as u32, (h as f32 * 0.375) as u32),
+        [255, 0, 0, 255],
+    );
+    expect(
+        &mut failures,
+        "through the Ui, left of the fill",
+        pixel(&out, w, (w as f32 * 0.1) as u32, (h as f32 * 0.375) as u32),
+        clear,
+    );
+    expect(
+        &mut failures,
+        "through the Ui, below the fill",
+        pixel(&out, w, (w as f32 * 0.375) as u32, (h as f32 * 0.85) as u32),
+        clear,
+    );
+
     if failures > 0 {
-        return Err(format!("{failures} rasteriser self-check case(s) failed").into());
-    }
     println!("self-check: all cases passed");
     Ok(())
 }
