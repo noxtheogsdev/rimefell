@@ -1,0 +1,28 @@
+Third-party notices
+===================
+
+Frost Client contains no third-party source code. Every line in this
+repository was written for Frost Client, so there is nobody to credit and no
+other project's license to carry.
+
+Brand assets
+------------
+
+The files under assets/ are original artwork made for Frost Client. They are
+not traced from, or derived from, any other launcher's, company's or game's
+artwork. They are not covered by the MIT license in LICENSE: the Frost name
+and mark stay with the project owner, and are not licensed for reuse.
+
+Minecraft
+---------
+
+Frost Client is an unofficial, independent launcher. It is not approved by,
+associated with, or endorsed by Mojang Studios or Microsoft. "Minecraft" is a
+trademark of Mojang Synergies AB. Minecraft game files are downloaded from
+Mojang's official services at runtime and are not included in this repository.
+
+Third-party libraries
+---------------------
+
+None at this time. Any library added later is listed here with its name,
+version and license.
