@@ -230,6 +230,12 @@ path = "../sunrise-client/examples/random_tick_eligibility_bench.rs"
 name = "resource_memory"
 path = "../sunrise-client/examples/resource_memory.rs"
 
+# The launcher's screens, rendered to PNGs without a device: the same Ui and shell code the app
+# draws with, rasterised in software so CI can look at them.
+[[example]]
+name = "rimefell_frames"
+path = "../sunrise-client/examples/rimefell_frames.rs"
+
 [[example]]
 name = "save_batch_bench"
 path = "../sunrise-client/examples/save_batch_bench.rs"
