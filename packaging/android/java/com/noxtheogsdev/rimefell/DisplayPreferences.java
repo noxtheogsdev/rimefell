@@ -1,4 +1,4 @@
-package com.noxtheogsdev.frost;
+package com.noxtheogsdev.rimefell;
 
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;

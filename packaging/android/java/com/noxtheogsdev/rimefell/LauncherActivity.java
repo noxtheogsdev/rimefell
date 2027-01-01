@@ -1,4 +1,4 @@
-package com.noxtheogsdev.frost;
+package com.noxtheogsdev.rimefell;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -34,9 +34,9 @@ import java.io.OutputStream;
  */
 public final class LauncherActivity extends Activity {
     /** The game's process id: start the game again once it has ended. */
-    static final String AFTER = "com.noxtheogsdev.frost.AFTER";
+    static final String AFTER = "com.noxtheogsdev.rimefell.AFTER";
     /** What the restart screen says while the game starts again (StarlingActivity.restart). */
-    static final String MESSAGE = "com.noxtheogsdev.frost.MESSAGE";
+    static final String MESSAGE = "com.noxtheogsdev.rimefell.MESSAGE";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

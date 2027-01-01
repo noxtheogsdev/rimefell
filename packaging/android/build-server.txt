@@ -1,1 +1,1 @@
-No build server is published for Frost Client yet.
+No build server is published for Rimefell yet.

@@ -14,13 +14,13 @@
 /// an APK of its own kind, so one installed online never updates into the offline build, nor the
 /// other way round, wherever the two come out.
 pub const APK_PREFIX: &str = if starling_account::OFFLINE {
-    "frost"
+    "rimefell"
 } else {
-    "frost-online"
+    "rimefell-online"
 };
 
 /// The repositories, as GitHub's API names them, the organisation's first.
-pub const REPOSITORIES: [&str; 1] = ["noxtheogsdev/frost-client"];
+pub const REPOSITORIES: [&str; 1] = ["noxtheogsdev/rimefell"];
 
 /// A repository's latest release, as GitHub's API serves it.
 pub fn latest_url(repository: &str) -> String {
@@ -122,7 +122,7 @@ pub fn newest(updates: impl IntoIterator<Item = Update>) -> Option<Update> {
 /// Where Starling's own build service is: a file on the organisation's protected branch, so the
 /// service can move without an update.
 pub const BUILD_SERVER_URL: &str =
-    "https://raw.githubusercontent.com/noxtheogsdev/frost-client/main/packaging/android/build-server.txt";
+    "https://raw.githubusercontent.com/noxtheogsdev/rimefell/main/packaging/android/build-server.txt";
 
 /// `text` as a build server's address, when it is one: HTTPS to a host, maybe with a port, and
 /// nothing else (no account, path or query to hide where it really goes).

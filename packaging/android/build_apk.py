@@ -35,16 +35,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 
-APPLICATION_ID = "com.noxtheogsdev.frost"
-LABEL = "Frost Client"
+APPLICATION_ID = "com.noxtheogsdev.rimefell"
+LABEL = "Rimefell"
 # --dev and --preview: an app of its own, installed beside the release (which a build signed with
-# another key cannot install over), with its own folder (StarlingActivity.sharedFolder: StarlingDev,
+# another key cannot install over), with its own folder (StarlingActivity.sharedFolder: RimefellDev,
 # StarlingPreview) and its own sign-in and game files. Preview is what starling-client/starling's
 # CI builds, signed with that repository's test key: the release key stays out of it.
 DEV_SUFFIX = ".dev"
 VARIANTS = {"dev": (DEV_SUFFIX, " Dev"), "preview": (".preview", " Preview")}
-VERSION_NAME = "0.1.0"
-VERSION_CODE = 1
+VERSION_NAME = "0.2.0"
+VERSION_CODE = 2
 MIN_SDK = 26  # AAudio (cpal)
 TARGET_SDK = 35
 PLATFORM = 36
@@ -346,7 +346,7 @@ def compile_java(build_tools, android_jar, out):
     for folder in (classes, dex):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-    sources = sorted((HERE / "java").rglob("*.java")) + [out / "generated" / "com/noxtheogsdev/frost/R.java"]
+    sources = sorted((HERE / "java").rglob("*.java")) + [out / "generated" / "com/noxtheogsdev/rimefell/R.java"]
     run("javac", "--release", "8", "-nowarn", "-classpath", android_jar, "-d", classes, *sources)
     # A single archive also avoids cmd.exe's command-line limit on Windows.
     archive = out / "classes.jar"
@@ -395,7 +395,7 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
         target = res / folder
         target.mkdir(parents=True)
         shutil.copyfile(
-            ROOT / "packaging" / "icons" / "frost" / size / "ic_launcher.png",
+            ROOT / "packaging" / "icons" / "rimefell" / size / "ic_launcher.png",
             target / "ic_launcher.png",
         )
     # The window themes (res/: the starting window's icon and background).
@@ -425,7 +425,7 @@ def link_resources(aapt2, android_jar, out, assets, variant, abi=ABI):
     run(
         aapt2, "link", "-o", out / "base.apk",
         "--manifest", out / "AndroidManifest.xml",
-        "--java", out / "generated", "--custom-package", "com.noxtheogsdev.frost",
+        "--java", out / "generated", "--custom-package", "com.noxtheogsdev.rimefell",
         "-I", android_jar,
         "--min-sdk-version", MIN_SDK, "--target-sdk-version", TARGET_SDK,
         "--version-code", VERSION_CODE, "--version-name", version_name(variant),
@@ -616,7 +616,7 @@ def main():
     aligned = out / "aligned.apk"
     run(tool(build_tools, "zipalign"), "-P", "16", "-f", "4", out / "unsigned.apk", aligned)
     kind = ("-" + variant if variant else "") + ("-online" if args.online else "")
-    apk = out / f"frost{kind}-{VERSION_NAME}-{args.abi}.apk"
+    apk = out / f"rimefell{kind}-{VERSION_NAME}-{args.abi}.apk"
     sign(build_tools, aligned, apk, out)
     print(apk)
     if args.zip:

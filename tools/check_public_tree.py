@@ -51,6 +51,20 @@ ORIGINAL_ANDROID = {
     # checks every commit of the branch, and those paths are in its history as written then).
     "packaging/android/java/dev/" + "horizon/android/" + "Horizon" + "Activity.java",
     "packaging/android/java/com/noxtheogsdev/frost/" + "Horizon" + "Import.java",
+    # The same classes after the rename to Rimefell: the current paths, and what a push scans in the new commits.
+    "packaging/android/java/com/noxtheogsdev/rimefell/StarlingActivity.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/DisplayPreferences.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/GameActivity.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/LauncherActivity.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/DiagnosticsActivity.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/StartupRecovery.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/TextMirror.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/UpdateProvider.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/NativeMods.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/WorkService.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/SunriseImport.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/GameFolder.java",
+    "packaging/android/java/com/noxtheogsdev/rimefell/GameFolderProvider.java",
 }
 # The prepared folder's files in one file (crates/sunrise-core/src/prepared_files.rs): Mojang's data.
 PRIVATE_NAMES = {"sunrise-data.bin"}

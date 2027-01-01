@@ -240,7 +240,7 @@ fn write_builtin_packages(folder: &std::path::Path) -> Result<(), String> {
 
 /// `StarlingActivity.onStorage`, called on the UI thread before the game's thread starts.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onStorage(
+extern "system" fn Java_com_noxtheogsdev_rimefell_StarlingActivity_onStorage(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     folder: jni::objects::JString,
@@ -255,7 +255,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onStorage(
 
 /// `StarlingActivity.nativeDocumentResult`: the launcher's file picker answered (request 4101).
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_nativeDocumentResult(
+extern "system" fn Java_com_noxtheogsdev_rimefell_StarlingActivity_nativeDocumentResult(
     env: jni::JNIEnv,
     activity: jni::objects::JObject,
     request: i32,
@@ -267,7 +267,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_nativeDocumentRe
 
 /// `StarlingActivity.onImeHeight` (packaging/android/java), called on the UI thread.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onImeHeight(
+extern "system" fn Java_com_noxtheogsdev_rimefell_StarlingActivity_onImeHeight(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
     pixels: i32,
@@ -277,7 +277,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onImeHeight(
 
 /// `StarlingActivity.onSafeInsets` (packaging/android/java), called on the UI thread.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onSafeInsets(
+extern "system" fn Java_com_noxtheogsdev_rimefell_StarlingActivity_onSafeInsets(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
     left: i32,
@@ -290,7 +290,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onSafeInsets(
 
 /// `TextMirror.onMirrorEdit`, called on the UI thread.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_TextMirror_onMirrorEdit(
+extern "system" fn Java_com_noxtheogsdev_rimefell_TextMirror_onMirrorEdit(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     text: jni::objects::JString,
@@ -306,7 +306,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_TextMirror_onMirrorEdit(
 
 /// `TextMirror.onMirrorAction`, called on the UI thread.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_TextMirror_onMirrorAction(
+extern "system" fn Java_com_noxtheogsdev_rimefell_TextMirror_onMirrorAction(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
 ) {
@@ -315,7 +315,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_TextMirror_onMirrorAction(
 
 /// `TextMirror.onMirrorKey`, called on the UI thread.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_TextMirror_onMirrorKey(
+extern "system" fn Java_com_noxtheogsdev_rimefell_TextMirror_onMirrorKey(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
     code: i32,
@@ -325,7 +325,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_TextMirror_onMirrorKey(
 
 /// `StarlingActivity.onPointerCaptureLost`, called on the UI thread.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onPointerCaptureLost(
+extern "system" fn Java_com_noxtheogsdev_rimefell_StarlingActivity_onPointerCaptureLost(
     _env: *mut std::ffi::c_void,
     _class: *mut std::ffi::c_void,
 ) {
@@ -334,7 +334,7 @@ extern "system" fn Java_com_noxtheogsdev_frost_StarlingActivity_onPointerCapture
 
 /// The system diagnostics window calls this on its worker, without starting the game.
 #[unsafe(no_mangle)]
-extern "system" fn Java_com_noxtheogsdev_frost_DiagnosticsActivity_makeReport(
+extern "system" fn Java_com_noxtheogsdev_rimefell_DiagnosticsActivity_makeReport(
     mut env: jni::JNIEnv,
     activity: jni::objects::JObject,
     private: jni::objects::JString,

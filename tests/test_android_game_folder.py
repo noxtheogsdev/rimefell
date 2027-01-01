@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "packaging" / "android"
 JAVA = ANDROID / "java" / "io" / "github" / "juanluci" / "starling"
 NS = "{http://schemas.android.com/apk/res/android}"
-PROVIDER = "com.noxtheogsdev.frost.GameFolderProvider"
+PROVIDER = "com.noxtheogsdev.rimefell.GameFolderProvider"
 
 
 def provider():
@@ -64,7 +64,7 @@ class GameFolderRules(unittest.TestCase):
                 check=True, capture_output=True, text=True,
             )
             ran = subprocess.run(
-                ["java", "-cp", str(classes), "com.noxtheogsdev.frost.GameFolderChecks", str(work)],
+                ["java", "-cp", str(classes), "com.noxtheogsdev.rimefell.GameFolderChecks", str(work)],
                 capture_output=True, text=True,
             )
             self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)

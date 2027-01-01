@@ -46,7 +46,7 @@
         android:extractNativeLibs="true">
         <!-- A task of its own, out of the recents: the game's task stays the game's. -->
         <activity
-            android:name="com.noxtheogsdev.frost.LauncherActivity"
+            android:name="com.noxtheogsdev.rimefell.LauncherActivity"
             android:exported="true"
             android:process=":launcher"
             android:taskAffinity="@APPLICATION_ID@.launcher"
@@ -101,8 +101,8 @@
             </intent-filter>
         </activity>
         <!-- Keep the 0.2.3 home-screen component, but route before native loading. -->
-        <activity-alias android:name="com.noxtheogsdev.frost.StarlingActivity"
-            android:targetActivity="com.noxtheogsdev.frost.LauncherActivity"
+        <activity-alias android:name="com.noxtheogsdev.rimefell.StarlingActivity"
+            android:targetActivity="com.noxtheogsdev.rimefell.LauncherActivity"
             android:exported="true">
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
             <intent-filter>
@@ -111,12 +111,12 @@
             </intent-filter>
         </activity-alias>
         <activity
-            android:name="com.noxtheogsdev.frost.GameActivity"
+            android:name="com.noxtheogsdev.rimefell.GameActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
             android:resizeableActivity="false"
-            android:theme="@style/Frost.Game"
+            android:theme="@style/Rimefell.Game"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode|fontWeightAdjustment|grammaticalGender">
             <meta-data android:name="android.app.lib_name" android:value="sunrise_android" />
             <!-- Hands over to a build with native mods when the activity loaded one
@@ -124,16 +124,16 @@
             <meta-data android:name="android.app.func_name" android:value="starling_on_create" />
 
         </activity>
-        <activity android:name="com.noxtheogsdev.frost.DiagnosticsActivity"
+        <activity android:name="com.noxtheogsdev.rimefell.DiagnosticsActivity"
             android:exported="true" android:process=":diagnostics"
-            android:theme="@style/Frost.Game" android:hardwareAccelerated="false" />
+            android:theme="@style/Rimefell.Game" android:hardwareAccelerated="false" />
         <service
-            android:name="com.noxtheogsdev.frost.WorkService"
+            android:name="com.noxtheogsdev.rimefell.WorkService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <!-- The downloaded update, for the installer only (UpdateProvider). -->
         <provider
-            android:name="com.noxtheogsdev.frost.UpdateProvider"
+            android:name="com.noxtheogsdev.rimefell.UpdateProvider"
             android:authorities="@APPLICATION_ID@.updates"
             android:exported="false"
             android:grantUriPermissions="true" />
@@ -141,7 +141,7 @@
              bind. In a process of its own: the game ends its process with its activity, which
              would cut a copy short. -->
         <provider
-            android:name="com.noxtheogsdev.frost.GameFolderProvider"
+            android:name="com.noxtheogsdev.rimefell.GameFolderProvider"
             android:authorities="@APPLICATION_ID@.documents"
             android:exported="true"
             android:process=":documents"

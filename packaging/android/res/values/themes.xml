@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The game's window: black, without a title, over the whole screen. Before Android 12 the
-         starting window is the Frost Shard splash. -->
-    <style name="Frost.Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
-        <item name="android:windowBackground">@drawable/frost_splash</item>
+         starting window is the Shard splash. -->
+    <style name="Rimefell.Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@drawable/rimefell_splash</item>
     </style>
 </resources>

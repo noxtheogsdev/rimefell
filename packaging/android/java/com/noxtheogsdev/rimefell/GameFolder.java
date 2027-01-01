@@ -1,4 +1,4 @@
-package com.noxtheogsdev.frost;
+package com.noxtheogsdev.rimefell;
 
 import java.io.File;
 import java.io.FileNotFoundException;

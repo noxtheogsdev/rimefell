@@ -1,4 +1,4 @@
-package com.noxtheogsdev.frost;
+package com.noxtheogsdev.rimefell;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -84,7 +84,7 @@ public final class WorkService extends Service {
         }
         Notification notification = builder
                 .setSmallIcon(getApplicationInfo().icon)
-                .setContentTitle("Frost Client")
+                .setContentTitle("Rimefell")
                 .setContentText(line())
                 .setOngoing(true)
                 .build();

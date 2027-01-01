@@ -1,7 +1,7 @@
 Third-party notices
 ===================
 
-Frost Client is a modified version of Starling.
+Rimefell is a modified version of Starling.
 
 Starling
 --------
@@ -10,18 +10,18 @@ Copyright The Starling contributors (https://github.com/starling-client/starling
 Licensor Line of Business: Starling, a Minecraft-compatible game client and launcher for Android
 (https://github.com/starling-client/starling)
 
-Frost Client takes Starling's code from https://github.com/starling-client/starling, branch
+Rimefell takes Starling's code from https://github.com/starling-client/starling, branch
 `starling`, at commit f1a187f08476fd77fd866b426e273d811cc119e7, and modifies it. Starling is
 offered under the PolyForm Shield License 1.0.0 with the Starling Additional Terms 1.0; the
 full text is in LICENSE, and Starling's own copy is at
 https://github.com/starling-client/starling/blob/starling/LICENSE
 
-The changes Frost Client makes to Starling, all on 1 January 2027:
+The changes Rimefell makes to Starling, all on 1 January 2027:
 
-* the Android application id, from io.github.juanluci.starling to com.noxtheogsdev.frost, with
+* the Android application id, from io.github.juanluci.starling to com.noxtheogsdev.rimefell, with
   the Java package and the native method names that go with it;
 * the app name, the launcher icon at every density, the splash screen and the colour palette;
-* the game folder on the phone, from Starling to Frost;
+* the game folder on the phone, from Starling to Rimefell;
 * the update check, which asks this repository instead of Starling's;
 * this licence file, the README and these notices.
 
@@ -51,18 +51,18 @@ Every other third-party part, with its own licence and copyright line, is listed
 THIRD_PARTY_NOTICES.md, which comes from Starling unchanged. LICENSES/IMPORTS names the code
 Starling took from other projects and the licence each came under.
 
-Frost Client's own brand assets
+Rimefell's own brand assets
 -------------------------------
 
-The files under assets/ are original artwork made for Frost Client. They are not traced from, or
+The files under assets/ are original artwork made for Rimefell. They are not traced from, or
 derived from, any other launcher's, company's or game's artwork, and they are not Starling's logo
-or icon. They are not covered by the licence in LICENSE: the Frost name and mark stay with the
+or icon. They are not covered by the licence in LICENSE: the Rimefell name and mark stay with the
 project owner, and are not licensed for reuse.
 
 Minecraft
 ---------
 
-Frost Client is an unofficial, independent launcher. It is not approved by, associated with, or
+Rimefell is an unofficial, independent launcher. It is not approved by, associated with, or
 endorsed by Mojang Studios or Microsoft. "Minecraft" is a trademark of Mojang Synergies AB.
 Minecraft game files are downloaded from Mojang's official services at runtime and are not
 included in this repository.

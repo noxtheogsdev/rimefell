@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Android 12 and up: the starting window, which the activity keeps until the game's first
-         frame, shows the Frost Shard icon on Frost navy. -->
-    <style name="Frost.Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+         frame, shows the Shard icon on Rimefell navy. -->
+    <style name="Rimefell.Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowSplashScreenBackground">#FF0E1B33</item>
         <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
     </style>

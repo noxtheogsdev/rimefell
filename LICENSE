@@ -1,18 +1,18 @@
-Frost Client
-============
+Rimefell
+========
 
-Required Notice: Copyright 2027 nox theog and the Frost Client contributors (https://github.com/noxtheogsdev/frost-client)
+Required Notice: Copyright 2027 nox theog and the Rimefell contributors (https://github.com/noxtheogsdev/rimefell)
 
-Frost Client is a modified version of Starling (https://github.com/starling-client/starling),
-modified on 1 January 2027. The changes: the application id (com.noxtheogsdev.frost), the app
+Rimefell is a modified version of Starling (https://github.com/starling-client/starling),
+modified on 1 January 2027. The changes: the application id (com.noxtheogsdev.rimefell), the app
 name, the launcher icon and splash, the colour palette, the game folder, and the update
 repository. The rest is Starling's code, from its `starling` branch at commit
 f1a187f08476fd77fd866b426e273d811cc119e7.
 
-Frost Client is not affiliated with, endorsed by or supported by Starling or its contributors.
+Rimefell is not affiliated with, endorsed by or supported by Starling or its contributors.
 Starling's name, logo and icon belong to them.
 
-Frost Client is offered under the same terms as Starling, unchanged: the Starling Additional
+Rimefell is offered under the same terms as Starling, unchanged: the Starling Additional
 Terms 1.0 and the PolyForm Shield License 1.0.0 that they apply with. Both follow verbatim.
 
 --------------------------------------------------------------------------------------------
