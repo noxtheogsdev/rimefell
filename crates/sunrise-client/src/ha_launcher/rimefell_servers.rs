@@ -4,6 +4,7 @@
 //! `SERVER_REFRESH_SECS` seconds. Until an answer arrives, the design's last-known counts stay,
 //! so the panel never shows a made-up zero.
 
+use super::browser::installed::{Entry, Installed};
 use super::rimefell_design as d;
 use super::rimefell_ui::ServerRow;
 use serde_json::Value;
@@ -46,6 +47,30 @@ fn design_rows() -> Vec<ServerRow> {
 pub fn rows() -> Vec<ServerRow> {
     let guard = cache().lock().unwrap_or_else(|e| e.into_inner());
     guard.rows.clone()
+}
+
+/// What the client has installed in a game folder, re-read at most once a second: the shell asks on
+/// every frame, and a phone should not re-parse the manifest sixty times a second. The read itself
+/// is the client's own [`Installed::load`]; nothing here changes what it finds.
+pub fn installed(home: &std::path::Path) -> Vec<Entry> {
+    fn cache() -> &'static Mutex<(String, Option<Instant>, Vec<Entry>)> {
+        static CACHE: OnceLock<Mutex<(String, Option<Instant>, Vec<Entry>)>> = OnceLock::new();
+        CACHE.get_or_init(|| Mutex::new((String::new(), None, Vec::new())))
+    }
+    let key = home.display().to_string();
+    let now = Instant::now();
+    {
+        let guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+        if guard.0 == key && guard.1.is_some_and(|at| now.duration_since(at) < Duration::from_secs(1)) {
+            return guard.2.clone();
+        }
+    }
+    let entries = Installed::load(home).entries;
+    {
+        let mut guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+        *guard = (key, Some(now), entries.clone());
+    }
+    entries
 }
 
 /// Called once a frame: asks for fresh counts when the last ask is older than the interval.

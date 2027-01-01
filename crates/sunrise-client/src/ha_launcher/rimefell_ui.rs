@@ -138,6 +138,38 @@ thread_local! {
         const { std::cell::RefCell::new([0.0; RAIL.len()]) };
 }
 
+/// One row of a page that lists the client's own things: an instance, a mod. The shell draws what
+/// the client has and never invents a row, so an empty list is drawn as an empty state.
+#[derive(Clone, Debug)]
+pub struct ListRow {
+    pub name: String,
+    pub note: String,
+    /// Something the client wants said about the row, such as "Needs update".
+    pub badge: Option<String>,
+    /// A switch's state, for a row that can be turned on and off.
+    pub on: Option<bool>,
+    /// The tile's tint, for the rows the design draws as a lettered tile.
+    pub tint: u32,
+}
+
+thread_local! {
+    /// The client's own rows for the pages that list things: instances first, then the mods of the
+    /// instance that is open. The app hands them over each frame; they live here rather than in
+    /// [`View`] so the renderer can draw the pages without the app's data model.
+    static LISTS: std::cell::RefCell<(Vec<ListRow>, Vec<ListRow>)> =
+        const { std::cell::RefCell::new((Vec::new(), Vec::new())) };
+}
+
+/// Hands the shell this frame's instances and mods. An empty list draws an honest empty state, not
+/// the design's sample rows.
+pub fn set_lists(instances: Vec<ListRow>, mods: Vec<ListRow>) {
+    LISTS.with(|l| *l.borrow_mut() = (instances, mods));
+}
+
+fn lists() -> (Vec<ListRow>, Vec<ListRow>) {
+    LISTS.with(|l| l.borrow().clone())
+}
+
 /// Move the active page's list by `dy` dp. Dragging up is positive, the same sense the rest of the
 /// launcher's lists use.
 pub fn scroll_by(page: usize, dy: f32) {
@@ -191,6 +223,18 @@ fn row_rule(ui: &mut Ui, f: &Frame, r: [f32; 4]) {
 /// its place in the content but takes no touch, or a finger would land on something it cannot see.
 fn row_visible(r: [f32; 4], clip: [f32; 4]) -> bool {
     r[1] + r[3] > clip[1] && r[1] < clip[1] + clip[3]
+}
+
+/// What a page shows when the client has nothing to list: the design's plate with the truth on it,
+/// and no invented rows.
+fn empty_state(ui: &mut Ui, f: &Frame, title: &str, note: &str) {
+    let r = list_plate(ui, f, 2);
+    let cx = r[0] + r[2] / 2.0;
+    let tw = ui.measure(Face::Medium, f.len(20.0), title);
+    text(ui, f, Face::Medium, f.len(20.0), cx - tw / 2.0, r[1] + f.len(52.0), paint(d::TEXT), title);
+    let nw = ui.measure(Face::Regular, f.len(15.0), note);
+    text(ui, f, Face::Regular, f.len(15.0), cx - nw / 2.0, r[1] + f.len(82.0),
+        paint_a(d::TEXT, d::TEXT_FAINT), note);
 }
 
 /// The hexagon's size as a fraction of the title's type size: it tracks the type when the wordmark
@@ -762,23 +806,26 @@ fn toggle(ui: &mut Ui, f: &Frame, right: f32, cy: f32, on: bool) {
 }
 
 fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Mods", "Survival · 259 mods, 41 enabled", "Browse mods") {
+    let (_, mods) = lists();
+    let enabled = mods.iter().filter(|m| m.on.unwrap_or(false)).count();
+    let subtitle = if mods.is_empty() {
+        "Nothing installed yet".to_owned()
+    } else {
+        format!("{} installed · {enabled} enabled", mods.len())
+    };
+    if let Some(rect) = page_head(ui, f, "Mods", &subtitle, "Browse mods") {
         hit(hits, rect, Act::PageAction);
     }
-    let mods: [(&str, &str, bool); 6] = [
-        ("Sodium", "0.6.9 · rendering", true),
-        ("Iris Shaders", "1.6.1 · rendering", true),
-        ("Lithium", "0.14.3 · performance", true),
-        ("Xaero's Minimap", "24.2.0 · utility", false),
-        ("JEI", "19.4.0 · utility", true),
-        ("AppleSkin", "3.0.2 · utility", false),
-    ];
+    if mods.is_empty() {
+        empty_state(ui, f, "No mods installed", "Anything you install from Browse mods lands here.");
+        return;
+    }
     let off = list_offset(3, mods.len(), f);
     let shown = mods.len().clamp(1, LIST_ROWS);
     list_plate(ui, f, shown);
     let clip = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32);
     ui.set_clip(Some(clip));
-    for (i, (name, note, on)) in mods.iter().enumerate() {
+    for (i, row) in mods.iter().enumerate() {
         let r0 = row_rect(f, i);
         let r = [r0[0], r0[1] - off, r0[2], r0[3]];
         if !row_visible(r, clip) {
@@ -787,32 +834,37 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         if i > 0 {
             row_rule(ui, f, r);
         }
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
+            paint(d::TEXT), &row.name);
         text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
-            paint_a(d::TEXT, d::TEXT_FAINT), note);
-        toggle(ui, f, r[0] + r[2] - f.len(26.0), r[1] + r[3] / 2.0, *on);
+            paint_a(d::TEXT, d::TEXT_FAINT), &row.note);
+        toggle(ui, f, r[0] + r[2] - f.len(26.0), r[1] + r[3] / 2.0, row.on.unwrap_or(false));
         hit_capped(hits, r, Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }
     ui.set_clip(None);
 }
 
 fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Instances", "4 installed", "+ New instance") {
+    let (instances, _) = lists();
+    let subtitle = if instances.is_empty() {
+        "Nothing set up yet".to_owned()
+    } else {
+        format!("{} installed", instances.len())
+    };
+    if let Some(rect) = page_head(ui, f, "Instances", &subtitle, "+ New instance") {
         hit(hits, rect, Act::PageAction);
     }
-    // (letter, tint, name, note, badge, default?)
-    let rows: [(&str, u32, &str, &str, &str, bool); 4] = [
-        ("S", 0x3DDC84, "Survival", "1.21.9 · Fabric 0.17.2 · 4 GB", "", true),
-        ("C", 0x3FA9F5, "Create Above", "1.20.1 · Forge 47.2 · 6 GB", "", false),
-        ("S", 0xF5A623, "Skyblock", "1.21.4 · Fabric 0.16.9 · 3 GB", "", false),
-        ("M", 0xE05B5B, "Modded 1.19", "1.19.2 · Forge 43.3 · 8 GB", "Needs update", false),
-    ];
-    let off = list_offset(2, rows.len(), f);
-    let shown = rows.len().clamp(1, LIST_ROWS);
+    if instances.is_empty() {
+        empty_state(ui, f, "No instances yet",
+            "Create one from + New instance; each keeps its own saves and mods.");
+        return;
+    }
+    let off = list_offset(2, instances.len(), f);
+    let shown = instances.len().clamp(1, LIST_ROWS);
     list_plate(ui, f, shown);
     let clip = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32);
     ui.set_clip(Some(clip));
-    for (i, (letter, tint, name, note, badge, is_default)) in rows.iter().enumerate() {
+    for (i, row) in instances.iter().enumerate() {
         let r0 = row_rect(f, i);
         let r = [r0[0], r0[1] - off, r0[2], r0[3]];
         if !row_visible(r, clip) {
@@ -824,29 +876,23 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let side = f.len(40.0);
         let ax = r[0] + f.wid(26.0);
         let ay = r[1] + (r[3] - side) / 2.0;
-        ui.rounded(ax, ay, side, side, f.len(11.0), paint(*tint));
-        let lw = ui.measure(Face::SemiBold, f.len(20.0), letter);
+        ui.rounded(ax, ay, side, side, f.len(11.0), paint(row.tint));
+        let letter = row.name.chars().next().unwrap_or('?').to_uppercase().to_string();
+        let lw = ui.measure(Face::SemiBold, f.len(20.0), &letter);
         text(ui, f, Face::SemiBold, f.len(20.0), ax + (side - lw) / 2.0, ay + side / 2.0 + f.len(7.0),
-            rgb(0x0B0F16), letter);
-        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+            rgb(0x0B0F16), &letter);
+        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0),
+            paint(d::TEXT), &row.name);
         text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
-            paint_a(d::TEXT, d::TEXT_FAINT), note);
+            paint_a(d::TEXT, d::TEXT_FAINT), &row.note);
 
+        // The first instance is the one the Play pill starts, so its Play reads as the live one.
+        let is_default = i == 0;
         let play_w = f.wid(90.0);
         let play_h = f.len(40.0);
         let px = r[0] + r[2] - f.wid(26.0) - play_w;
         let py = r[1] + (r[3] - play_h) / 2.0;
-        let label = "Play";
-        let lw2 = ui.measure(Face::Medium, f.len(17.0), label);
-        if *is_default {
-            let bw = f.wid(88.0);
-            let bx = px - f.wid(12.0) - bw;
-            ui.rounded(bx, py, bw, play_h, f.len(9.0), paint_a(d::TEXT, 0.10));
-            let dl = "Default";
-            let dlw = ui.measure(Face::Medium, f.len(14.0), dl);
-            text(ui, f, Face::Medium, f.len(14.0), bx + (bw - dlw) / 2.0, py + play_h / 2.0 + f.len(5.0),
-                paint_a(d::TEXT, d::TEXT_DIM), dl);
-        } else if !badge.is_empty() {
+        if let Some(badge) = &row.badge {
             let bw = f.wid(140.0);
             let bx = px - f.wid(12.0) - bw;
             ui.rounded(bx, py, bw, play_h, f.len(9.0), paint_a(d::TEXT, 0.10));
@@ -854,9 +900,11 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             text(ui, f, Face::Medium, f.len(14.0), bx + (bw - blw) / 2.0, py + play_h / 2.0 + f.len(5.0),
                 paint_a(d::TEXT, d::TEXT_DIM), badge);
         }
-        let fill = if *is_default { paint(d::CONNECT) } else { paint_a(d::TEXT, 0.14) };
+        let fill = if is_default { paint(d::CONNECT) } else { paint_a(d::TEXT, 0.14) };
         ui.rounded(px, py, play_w, play_h, f.len(9.0), fill);
-        let ink = if *is_default { rgb(0x0B0F16) } else { paint(d::TEXT) };
+        let ink = if is_default { rgb(0x0B0F16) } else { paint(d::TEXT) };
+        let label = "Play";
+        let lw2 = ui.measure(Face::Medium, f.len(17.0), label);
         text(ui, f, Face::Medium, f.len(17.0), px + (play_w - lw2) / 2.0, py + play_h / 2.0 + f.len(6.0), ink, label);
         hit_capped(hits, [px, py, play_w, play_h], Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }

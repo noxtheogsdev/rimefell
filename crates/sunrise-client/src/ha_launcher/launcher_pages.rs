@@ -1400,6 +1400,71 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 status: (!self.catalog.status.is_empty()).then_some(self.catalog.status.as_str()),
             };
             let safe = Self::rimefell_safe_area(ui.density);
+            // The shell's lists are the client's own: its profiles are the instances, and the mods
+            // are what the browser installed into the profile that is open. Nothing is invented; a
+            // profile with nothing installed draws an empty state instead of a sample row.
+            let mut instances: Vec<rimefell_ui::ListRow> = Vec::new();
+            {
+                let mut ids = vec![0u32];
+                ids.extend(
+                    std::fs::read_dir(self.home.join("profiles"))
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .filter(|e| e.path().is_dir())
+                        .filter_map(|e| {
+                            e.file_name()
+                                .to_str()?
+                                .strip_prefix("profile-")?
+                                .parse::<u32>()
+                                .ok()
+                        }),
+                );
+                ids.sort_unstable();
+                ids.dedup();
+                const TINTS: [u32; 4] = [0x3DDC84, 0x3FA9F5, 0xF5A623, 0xE05B5B];
+                for (n, id) in ids.into_iter().enumerate() {
+                    let home = if id == 0 {
+                        self.home.clone()
+                    } else {
+                        self.home.join("profiles").join(format!("profile-{id}"))
+                    };
+                    let mods = crate::ha_launcher::rimefell_servers::installed(&home)
+                        .iter()
+                        .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
+                        .count();
+                    instances.push(rimefell_ui::ListRow {
+                        name: format!("Profile {}", id + 1),
+                        note: if id == 0 {
+                            format!("{mods} mods · the game folder")
+                        } else {
+                            format!("{mods} mods · its own saves")
+                        },
+                        badge: None,
+                        on: None,
+                        tint: TINTS[n % TINTS.len()],
+                    });
+                }
+            }
+            let mods: Vec<rimefell_ui::ListRow> =
+                crate::ha_launcher::rimefell_servers::installed(
+                    &self.catalog.config.game_home(&self.home),
+                )
+                .into_iter()
+                .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
+                .map(|e| rimefell_ui::ListRow {
+                    name: e.title.clone(),
+                    note: if e.version.is_empty() {
+                        e.file.clone()
+                    } else {
+                        format!("{} · {}", e.version, e.file)
+                    },
+                    badge: e.verdict.clone(),
+                    on: Some(true),
+                    tint: 0x3DDC84,
+                })
+                .collect();
+            rimefell_ui::set_lists(instances, mods);
             for hit in rimefell_ui::draw(&mut ui, w, h, safe, &view) {
                 self.targets.push((hit.rect, Action::Rimefell(hit.act)));
             }
