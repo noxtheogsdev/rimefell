@@ -1278,6 +1278,52 @@ impl Launcher {
             self.catalog.sections,
         );
 
+        // ---- Rimefell shell ----
+        // With nothing overlaying the launcher and nothing installing, the twelve-page shell draws
+        // the whole frame itself: its rail, its top bar and its page. Every overlay keeps the
+        // legacy frame below, because the overlays are what let the player sign in, choose a
+        // folder and read errors, and they are drawn against that frame.
+        if !has_any_modal && !self.catalog.busy() && self.worker.is_none() && !self.launching {
+            use crate::ha_launcher::rimefell_design::SafeArea;
+            use crate::ha_launcher::rimefell_ui;
+            self.targets.clear();
+            let account = self
+                .login
+                .profile
+                .clone()
+                .unwrap_or_else(|| self.catalog.config.name.clone());
+            let view = rimefell_ui::View {
+                active: rimefell_rail_index(self.catalog.page),
+                account: &account,
+                online: 0,
+                unread: 0,
+                servers: &[],
+            };
+            let rail = rimefell_ui::draw(&mut ui, w, h, SafeArea::ZERO, &view);
+            for (rect, action) in rail.iter().zip(RIMEFELL_RAIL_ACTIONS) {
+                if let Some(action) = action {
+                    self.targets.push((*rect, action));
+                }
+            }
+            if let Some(action) = self.pending_focus.take() {
+                self.focus = self.targets.iter().position(|(_, a)| *a == action);
+            }
+            if !self.anim.intro_done {
+                if self.anim.intro_elapsed >= 1.55 {
+                    self.anim.intro_done = true;
+                } else {
+                    ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
+                    self.targets.clear();
+                    self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
+                }
+            }
+            ui.finish();
+            if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
+                crate::ha_launcher::client::ui_theme::reset_atlas();
+            }
+            return Ok(());
+        }
+
         // Draw gliding MY3 active indicator pill
         ui.rounded(
             10.0,
@@ -7385,3 +7431,33 @@ fn wrap_text_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Ve
     }
     lines
 }
+
+/// The rail item a page sits on, in `rimefell_ui::RAIL`'s order. Packs and shaders live inside
+/// Mods in that rail, so they land on the Mods item.
+fn rimefell_rail_index(page: crate::ha_launcher::catalog::Page) -> usize {
+    use crate::ha_launcher::catalog::Page;
+    match page {
+        Page::Play => 0,
+        Page::Installed => 2,
+        Page::Mods | Page::Packs | Page::Shaders => 3,
+        Page::Skins => 4,
+        Page::Settings => 10,
+    }
+}
+
+/// What each rail item opens. `None` keeps the item drawn and inert: those six pages have no
+/// client page behind them yet, so a tap must not pretend otherwise.
+const RIMEFELL_RAIL_ACTIONS: [Option<Action>; 12] = [
+    Some(Action::Page(crate::ha_launcher::catalog::Page::Play)), // Home
+    None,                                                       // News
+    Some(Action::Page(crate::ha_launcher::catalog::Page::Installed)), // Instances
+    Some(Action::Page(crate::ha_launcher::catalog::Page::Mods)), // Mods
+    Some(Action::Page(crate::ha_launcher::catalog::Page::Skins)), // Cosmetics
+    None,                                                       // Themes
+    None,                                                       // Screenshots
+    None,                                                       // Servers
+    None,                                                       // Profile
+    None,                                                       // Store
+    Some(Action::Page(crate::ha_launcher::catalog::Page::Settings)), // Settings
+    None,                                                       // Help
+];
