@@ -12,6 +12,9 @@
 
 use super::rimefell_design as d;
 use super::*;
+// `super::*` is the launcher module, which does not re-export the client's drawing types;
+// the screens are drawn with the same `Ui` and faces as the rest of the launcher.
+use crate::ha_launcher::client::ui_theme::{Face, Ui, color};
 
 /// One rail destination: its name, its glyph, and what sits behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
