@@ -224,6 +224,25 @@ fn hit(hits: &mut Vec<Hit>, rect: [f32; 4], act: Act) {
     hits.push(Hit { rect, act });
 }
 
+thread_local! {
+    /// Which rail item the shell is showing. The shell owns its own navigation: its rail is the
+    /// only one drawn, so the page it shows cannot come from anywhere else.
+    static ACTIVE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The rail item the shell is showing.
+pub fn active() -> usize {
+    ACTIVE.with(std::cell::Cell::get)
+}
+
+/// Shows rail item `index`. Out-of-range values are ignored rather than clamped: a tap that does
+/// not name a real item must not move the shell somewhere arbitrary.
+pub fn set_active(index: usize) {
+    if index < RAIL.len() {
+        ACTIVE.with(|a| a.set(index));
+    }
+}
+
 /// Draws the whole launcher: the rail, the top bar, and `active`'s page. Returns every control it
 /// drew, in the client's dp, for the caller to wire to its own actions.
 pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> Vec<Hit> {

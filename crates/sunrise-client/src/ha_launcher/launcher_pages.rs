@@ -1138,7 +1138,8 @@ impl Launcher {
         }
     }
 
-/// The camera cutout's inset, in dp, for the shell to lay out inside. Zero off Android, and zero
+/// The camera cutout's inset, in dp, for the shell to lay out inside. An associated function
+/// because it needs no launcher state. Zero off Android, and zero
 /// on a device that reports none, which is exactly how the design was drawn.
 fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::SafeArea {
     #[cfg(target_os = "android")]
@@ -1395,7 +1396,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 unread: None,
                 servers: &servers,
             };
-            let safe = rimefell_safe_area(ui.density);
+            let safe = Self::rimefell_safe_area(ui.density);
             for hit in rimefell_ui::draw(&mut ui, w, h, safe, &view) {
                 self.targets.push((hit.rect, Action::Rimefell(hit.act)));
             }
