@@ -1465,6 +1465,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 })
                 .collect();
             rimefell_ui::set_lists(instances, mods);
+            // The player's own screenshots, straight out of the game folder.
+            rimefell_ui::set_screenshots(crate::ha_launcher::rimefell_servers::screenshots(
+                &self.catalog.config.game_home(&self.home),
+            ));
             // What the pill can honestly say: the client prepares the game on its own setup screen,
             // so this only reports the three states it really has.
             rimefell_ui::set_launch(if self.launching {
@@ -6564,7 +6568,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         let active = crate::ha_launcher::rimefell_ui::active();
                         self.catalog.status = match active {
                             2 => "Opening an instance from here is not wired yet. The installed instances are under Installed.".to_string(),
-                            3 => "Mod toggles here are not wired to the installed mods yet. Manage them under Installed.".to_string(),
+                            3 => "Mods are managed under Installed; this page only lists what is installed.".to_string(),
                             8 => "Account actions are under Settings > Account.".to_string(),
                             _ => format!(
                                 "{} row {} is not wired to the launcher yet.",

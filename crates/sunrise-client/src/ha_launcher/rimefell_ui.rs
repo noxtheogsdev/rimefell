@@ -198,6 +198,20 @@ fn launch_view() -> LaunchView {
     LAUNCH.with(|l| l.borrow().clone())
 }
 
+thread_local! {
+    /// The screenshots the player actually has, newest first, handed over by the app each frame.
+    static SHOTS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Hands the shell the player's real screenshots. Empty draws the empty state, never a placeholder.
+pub fn set_screenshots(names: Vec<String>) {
+    SHOTS.with(|s| *s.borrow_mut() = names);
+}
+
+fn screenshots() -> Vec<String> {
+    SHOTS.with(|s| s.borrow().clone())
+}
+
 /// Move the active page's list by `dy` dp. Dragging up is positive, the same sense the rest of the
 /// launcher's lists use.
 pub fn scroll_by(page: usize, dy: f32) {
@@ -973,21 +987,11 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 fn draw_store(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Store", "Cosmetics and ranks", "My orders") {
-        hit(hits, rect, Act::PageAction);
-    }
-    let items = [("Winter Cape", "₹149"), ("Ember Wings", "₹249"), ("Rimefell+", "₹499 / month")];
-    let gap = 25.0;
-    let w = (d::RIGHT - d::LEFT - gap * 2.0) / 3.0;
-    for (i, (name, price)) in items.iter().enumerate() {
-        let r = f.rect(d::LEFT + i as f32 * (w + gap), ROW_TOP, w, 162.0);
-        ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
-        ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
-        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.wid(26.0), r[1] + f.len(102.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(17.0), r[0] + f.wid(26.0), r[1] + f.len(135.0),
-            paint_a(d::TEXT, d::TEXT_DIM), price);
-        hit(hits, r, Act::Row(i));
-    }
+    let _ = page_head(ui, f, "Store", "Nothing is sold in this build", "");
+    // There is no store in this client: no catalogue, no prices, no orders. An invented product with
+    // an invented price would be the worst thing this page could draw.
+    empty_state(ui, f, "The store is not open",
+        "This build has no catalogue, no prices and no orders.");
 }
 
 fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
@@ -1010,9 +1014,20 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     text(ui, f, Face::SemiBold, f.len(26.0), ax + side + f.wid(22.0), r[1] + f.len(58.0),
         paint(d::TEXT), view.account);
     text(ui, f, Face::Regular, f.len(16.0), ax + side + f.wid(22.0), r[1] + f.len(84.0),
-        paint_a(d::TEXT, d::TEXT_DIM), "Rimefell Client 0.2.0 · Java 21");
+        paint_a(d::TEXT, d::TEXT_DIM),
+        &format!("Rimefell Client {}", crate::ha_launcher::backend::VERSION));
 
-    let stats = [("126h", "PLAY TIME"), ("4", "INSTANCES"), ("41", "MODS ON"), ("2", "FRIENDS")];
+    // Only what the launcher can actually count: its profiles, and the mods installed in the one
+    // that is open. Play time and friends are not recorded anywhere in this client, so they are not
+    // shown: a made-up "126h" is exactly the invented content the brief forbids.
+    let (instances, mods) = lists();
+    let profiles = instances.len().to_string();
+    let mods_installed = mods.len().to_string();
+    let stats: [(&str, &str); 3] = [
+        (profiles.as_str(), "PROFILES"),
+        (mods_installed.as_str(), "MODS"),
+        (view.account, "ACCOUNT"),
+    ];
     for (i, (value, label)) in stats.iter().enumerate() {
         let sx = r[0] + f.wid(30.0) + i as f32 * f.wid(108.0);
         text(ui, f, Face::SemiBold, f.len(22.0), sx, r[1] + f.len(160.0), paint(d::TEXT), value);
@@ -1183,51 +1198,62 @@ fn draw_news_page(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 
 /// Cosmetics: four cards, each a large colour swatch with what it is and whether it is worn.
 fn draw_cosmetics(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Cosmetics", "Capes, wings and hats for your character", "Browse") {
-        hit(hits, rect, Act::PageAction);
-    }
-    let items: [(&str, &str, u32); 4] = [
-        ("Shard Cape", "Equipped", 0x5A6B7C),
-        ("Lime Cape", "Equip", 0xB6FF3D),
-        ("Ember Wings", "Equip", 0xC0392B),
-        ("Void Wings", "Locked", 0x7A4FBF),
-    ];
-    let gap = 23.0;
-    let w = (d::RIGHT - d::LEFT - gap * 3.0) / 4.0;
-    for (i, (title, note, colour)) in items.iter().enumerate() {
-        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 214.0);
-        card(ui, f, r, title, note, Some(*colour));
-        hit(hits, r, Act::Row(i));
-    }
+    let _ = page_head(ui, f, "Cosmetics", "Nothing is installed in this build", "");
+    empty_state(ui, f, "No cosmetics installed",
+        "Capes, wings and hats would be listed here; this build has none.");
 }
 
 /// Themes: the same card grammar, a swatch for each look.
 fn draw_themes(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Themes", "Colour and shape for the whole launcher", "Import") {
-        hit(hits, rect, Act::PageAction);
-    }
-    let items: [(&str, &str, u32); 3] = [
-        ("Rimefell Night", "Active", 0x0B1524),
-        ("Classic", "Installed", 0x2D2056),
-        ("Paper", "Not installed", 0xE8E2D4),
-    ];
-    let gap = 23.0;
-    let w = (d::RIGHT - d::LEFT - gap * 2.0) / 3.0;
-    for (i, (title, note, colour)) in items.iter().enumerate() {
-        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 214.0);
-        card(ui, f, r, title, note, Some(*colour));
-        hit(hits, r, Act::Row(i));
-    }
+    let _ = page_head(ui, f, "Themes", "One look in this build", "");
+    // The launcher has one theme, the one this screen is drawn in. Listing invented alternatives
+    // would be inventing content; the single card is the truth.
+    let w = (d::RIGHT - d::LEFT) / 3.0;
+    let r = f.rect(d::LEFT, 186.0, w, 214.0);
+    card(ui, f, r, "Rimefell Night", "The look this build ships with", Some(0x0B1524));
 }
 
 /// Screenshots: the same cards, with the empty state as one wide card.
 fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Screenshots", "What you have captured in game", "Open folder") {
+    let shots = screenshots();
+    let subtitle = if shots.is_empty() {
+        "What you have captured in game".to_owned()
+    } else if shots.len() == 1 {
+        "1 screenshot in the game folder".to_owned()
+    } else {
+        format!("{} screenshots in the game folder", shots.len())
+    };
+    if let Some(rect) = page_head(ui, f, "Screenshots", &subtitle, "Open folder") {
         hit(hits, rect, Act::PageAction);
     }
-    let r = f.rect(d::LEFT, 186.0, d::RIGHT - d::LEFT, 180.0);
-    card(ui, f, r, "No screenshots yet", "They appear here after you take one in game", None);
-    hit(hits, r, Act::Row(0));
+    if shots.is_empty() {
+        let r = f.rect(d::LEFT, 186.0, d::RIGHT - d::LEFT, 180.0);
+        card(ui, f, r, "No screenshots yet", "They appear here after you take one in game", None);
+        return;
+    }
+    // The game writes one file per shot; the shell lists them by name, newest first, because a
+    // thumbnail needs the picture decoded and this page does not pretend to have done that.
+    let off = list_offset(6, shots.len(), f);
+    let shown = shots.len().clamp(1, LIST_ROWS);
+    list_plate(ui, f, shown);
+    let clip = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32);
+    ui.set_clip(Some(clip));
+    for (i, name) in shots.iter().enumerate() {
+        let r0 = row_rect(f, i);
+        let r = [r0[0], r0[1] - off, r0[2], r0[3]];
+        if !row_visible(r, clip) {
+            continue;
+        }
+        if i > 0 {
+            row_rule(ui, f, r);
+        }
+        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
+            paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+            paint_a(d::TEXT, d::TEXT_FAINT), "In the game's screenshots folder");
+        hit_capped(hits, r, Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
+    }
+    ui.set_clip(None);
 }
 
 /// The row height and where the first row starts, in design pixels, for every list page.

@@ -73,6 +73,46 @@ pub fn installed(home: &std::path::Path) -> Vec<Entry> {
     entries
 }
 
+/// The screenshots the player has taken, newest first, re-read at most once a second. The folder is
+/// the game's own `screenshots/`, the one it writes into; nothing here invents a picture.
+pub fn screenshots(home: &std::path::Path) -> Vec<String> {
+    fn cache() -> &'static Mutex<(String, Option<Instant>, Vec<String>)> {
+        static CACHE: OnceLock<Mutex<(String, Option<Instant>, Vec<String>)>> = OnceLock::new();
+        CACHE.get_or_init(|| Mutex::new((String::new(), None, Vec::new())))
+    }
+    let dir = home.join("screenshots");
+    let key = dir.display().to_string();
+    let now = Instant::now();
+    {
+        let guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+        if guard.0 == key && guard.1.is_some_and(|at| now.duration_since(at) < Duration::from_secs(1)) {
+            return guard.2.clone();
+        }
+    }
+    let mut found: Vec<(std::time::SystemTime, String)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let path = e.path();
+            let name = e.file_name().to_str()?.to_owned();
+            let lower = name.to_ascii_lowercase();
+            if !(lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg")) {
+                return None;
+            }
+            let at = e.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            Some((at, name))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    let names: Vec<String> = found.into_iter().map(|(_, name)| name).collect();
+    {
+        let mut guard = cache().lock().unwrap_or_else(|e| e.into_inner());
+        *guard = (key, Some(now), names.clone());
+    }
+    names
+}
+
 /// Called once a frame: asks for fresh counts when the last ask is older than the interval.
 pub fn tick() {
     refresh(false);
