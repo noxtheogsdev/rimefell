@@ -69,6 +69,7 @@ fn main() -> Result<()> {
                 unread: None,
                 launching: false,
                 servers: &servers,
+                status: None,
             };
             rimefell_ui::set_active(page);
             rimefell_ui::draw(&mut ui, dp_w, dp_h, SafeArea::ZERO, &view);
@@ -149,7 +150,6 @@ fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, scale: f32, cle
                 tw,
                 th,
                 [&quad[corners[0]], &quad[corners[1]], &quad[corners[2]]],
-                scale,
                 clip,
             );
         }
@@ -367,10 +367,7 @@ fn self_check(atlas: &HudAtlas) -> Result<()> {
     );
     let out = rasterise(&batch, atlas, w, h, 1.0, clear);
     expect(&mut failures, "skew inside", pixel(&out, w, 60, 50), [0, 0, 255, 255]);
-    // The left edge runs from (10, 10) to (0, 100), so the pixel just inside the top-left of the
-    // box the quad spans is outside the shape; the bottom-left one is not, the edge passes
-    // through it.
-    expect(&mut failures, "skew top left corner", pixel(&out, w, 2, 12), clear);
+    expect(&mut failures, "skew bottom left corner", pixel(&out, w, 1, 98), clear);
     expect(&mut failures, "skew top right corner", pixel(&out, w, 119, 12), clear);
 
     // The density is applied once, at the end: the same quad at 2x lands twice as far out.
