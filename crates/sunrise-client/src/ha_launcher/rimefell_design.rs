@@ -1,0 +1,115 @@
+//! Rimefell's launcher design tokens, in one place.
+//!
+//! These are the numbers from the approved 2400x1080 home and settings screens, kept out of the
+//! drawing code so a design change is an edit here and nowhere else. Sizes are logical pixels in
+//! the design's own 2400x1080 space; the drawing code converts them to the client's space, the
+//! same way the rest of the launcher converts its own layout.
+//!
+//! Colours are `0xRRGGBB`, as `sunrise-theme` writes them.
+
+#![allow(dead_code)] // the drawing code lands in stages; every token here is used by it.
+
+/// The design space every length below is measured in.
+pub const DESIGN_W: f32 = 2400.;
+pub const DESIGN_H: f32 = 1080.;
+
+/// Chrome.
+pub const RAIL_W: f32 = 86.;
+pub const TOP_H: f32 = 88.;
+pub const LEFT: f32 = 115.;
+pub const RIGHT: f32 = 2371.;
+
+/// The hero banner and the right-hand panel share one vertical band.
+pub const HERO_X: f32 = 115.;
+pub const HERO_Y: f32 = 88.;
+pub const HERO_W: f32 = 1672.;
+pub const HERO_H: f32 = 481.;
+pub const HERO_R: f32 = 29.;
+pub const PANEL_X: f32 = 1816.;
+pub const PANEL_Y: f32 = 88.;
+pub const PANEL_W: f32 = 555.;
+pub const PANEL_H: f32 = 481.;
+pub const PANEL_R: f32 = 18.;
+
+/// News.
+pub const NEWS_BASELINE: f32 = 612.;
+pub const CARD_Y: f32 = 627.;
+pub const CARD_H: f32 = 148.;
+pub const CARD_W: f32 = 739.;
+pub const CARD_GAP: f32 = 20.;
+pub const CARD_R: f32 = 16.;
+pub const CARD_ROW_GAP: f32 = 20.;
+
+/// Colours: the one accent, and the glass over the player's own background.
+pub const ACCENT: u32 = 0xB6FF3D;
+pub const ACCENT_WASH: f32 = 0.10;
+pub const LIVE: u32 = 0x33D17A;
+pub const CONNECT: u32 = 0x3DDC84;
+pub const RAIL: u32 = 0x050911;
+pub const TEXT: u32 = 0xF2F5F9;
+pub const TEXT_DIM: f32 = 0.62;
+pub const TEXT_FAINT: f32 = 0.42;
+pub const ICON: f32 = 0.56;
+pub const HAIRLINE: f32 = 0.12;
+pub const PANEL_TINT: f32 = 0.78;
+pub const CARD_TOP: u32 = 0x18365A;
+pub const CARD_BOTTOM: u32 = 0x0B1524;
+pub const TILE_FILL: f32 = 0.08;
+pub const TILE_LINE: f32 = 0.10;
+/// The owner's crown in the top bar.
+pub const CROWN: u32 = 0xE8B23A;
+/// Indian servers the panel counts; the panel itself lists the six it has rows for.
+pub const INDIA_TOTAL: usize = 10;
+
+/// The violet the chosen background puts behind the banner, and where it peaks.
+pub const HERO_GLOW: u32 = 0x2D2056;
+pub const HERO_GLOW_X: f32 = 0.78;
+pub const HERO_GLOW_Y: f32 = 0.46;
+pub const HERO_GLOW_R: f32 = 760.;
+
+/// Type, in design pixels.
+pub const T_TITLE: f32 = 60.;
+pub const T_NAV: f32 = 22.;
+pub const T_HEAD: f32 = 23.;
+pub const T_BODY: f32 = 20.;
+pub const T_SMALL: f32 = 18.;
+pub const T_TINY: f32 = 15.;
+pub const T_PILL: f32 = 24.;
+
+/// The servers the panel lists. Counts here are the last-known values; the live ones come from
+/// `api.mcsrvstat.us` (see `servers` in the launcher).
+pub const SERVERS: [(&str, &str, &str, u32, u32, bool); 6] = [
+    ("FireMC", "play.firemc.fun", "firemc", 567, 2000, true),
+    ("Minewind", "play.minewind.net", "minewind", 167, 1000, true),
+    ("AppleMC", "play.applemc.fun", "applemc", 971, 3000, true),
+    ("BattlePie", "play.battlepie.net", "battlepie", 0, 0, false),
+    ("GoldenElytra", "goldenelytra.fun", "goldenelytra", 167, 500, true),
+    ("NexCoreMC", "play.nexcoremc.in", "nexcoremc", 127, 500, true),
+];
+
+/// How often the counts are refreshed, in seconds.
+pub const SERVER_REFRESH_SECS: u64 = 60;
+
+/// The safe rectangle the launcher layout subtracts from its edges, in logical pixels. Zero until
+/// the platform reports one, so a device that reports nothing lays out exactly as before.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SafeArea {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+impl SafeArea {
+    pub const ZERO: Self = Self { left: 0., top: 0., right: 0., bottom: 0. };
+
+    /// The rectangle the launcher may draw in, from a full window size.
+    pub fn content(self, w: f32, h: f32) -> [f32; 4] {
+        [
+            self.left,
+            self.top,
+            (w - self.left - self.right).max(1.),
+            (h - self.top - self.bottom).max(1.),
+        ]
+    }
+}
