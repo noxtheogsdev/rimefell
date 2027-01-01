@@ -25,6 +25,8 @@ pub mod launcher;
 pub mod native_ime;
 pub mod notices;
 pub mod platform;
+pub mod rimefell_design;
+pub mod rimefell_ui;
 pub mod search_queue;
 pub mod shader_catalog;
 // Sunrise's desktop launcher's catalog search, downloads and skins, as Horizon Android shared them
