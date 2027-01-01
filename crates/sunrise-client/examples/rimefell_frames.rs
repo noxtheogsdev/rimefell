@@ -150,6 +150,7 @@ fn rasterise(batch: &HudBatch, atlas: &HudAtlas, w: u32, h: u32, scale: f32, cle
                 tw,
                 th,
                 [&quad[corners[0]], &quad[corners[1]], &quad[corners[2]]],
+                scale,
                 clip,
             );
         }
