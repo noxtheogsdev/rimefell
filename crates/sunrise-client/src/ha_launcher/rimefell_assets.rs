@@ -18,14 +18,14 @@ pub struct Picture {
 /// The bytes for a key. Keys are the ones the shell asks for, not file names.
 fn bytes(key: &str) -> Option<&'static [u8]> {
     Some(match key {
-        "bg" => include_bytes!("../../../assets/rimefell/rimefell-bg.png"),
-        "bg-blur" => include_bytes!("../../../assets/rimefell/rimefell-bg-blur.png"),
-        "firemc" => include_bytes!("../../../assets/rimefell/logo-firemc.png"),
-        "minewind" => include_bytes!("../../../assets/rimefell/logo-minewind.png"),
-        "applemc" => include_bytes!("../../../assets/rimefell/logo-applemc.png"),
-        "battlepie" => include_bytes!("../../../assets/rimefell/logo-battlepie.png"),
-        "goldenelytra" => include_bytes!("../../../assets/rimefell/logo-goldenelytra.png"),
-        "nexcoremc" => include_bytes!("../../../assets/rimefell/logo-nexcoremc.png"),
+        "bg" => include_bytes!("../../assets/rimefell/rimefell-bg.png"),
+        "bg-blur" => include_bytes!("../../assets/rimefell/rimefell-bg-blur.png"),
+        "firemc" => include_bytes!("../../assets/rimefell/logo-firemc.png"),
+        "minewind" => include_bytes!("../../assets/rimefell/logo-minewind.png"),
+        "applemc" => include_bytes!("../../assets/rimefell/logo-applemc.png"),
+        "battlepie" => include_bytes!("../../assets/rimefell/logo-battlepie.png"),
+        "goldenelytra" => include_bytes!("../../assets/rimefell/logo-goldenelytra.png"),
+        "nexcoremc" => include_bytes!("../../assets/rimefell/logo-nexcoremc.png"),
         _ => return None,
     })
 }
