@@ -70,6 +70,8 @@ pub struct View<'a> {
     /// The game is starting: the pill says so instead of offering the same tap twice.
     pub launching: bool,
     pub servers: &'a [ServerRow],
+    /// The launcher's last message: an honest answer when a control is not wired yet.
+    pub status: Option<&'a str>,
 }
 
 pub struct ServerRow {
@@ -304,7 +306,25 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
             draw_home(ui, &f, view, &mut hits)
         }
     }
+    if let Some(status) = view.status {
+        toast(ui, &f, status);
+    }
     hits
+}
+
+/// The launcher's last message, as a pill at the foot of the screen.
+fn toast(ui: &mut Ui, f: &Frame, message: &str) {
+    let size = f.len(d::T_SMALL);
+    let max_w = f.wid(d::RIGHT - d::LEFT - 40.0);
+    let shown = ui.fit_text(Face::Regular, size, message, max_w);
+    let tw = ui.measure(Face::Regular, size, &shown);
+    let th = f.len(46.0);
+    let pad = f.wid(22.0);
+    let left = f.x(d::LEFT) + (f.wid(d::RIGHT - d::LEFT) - tw) / 2.0 - pad;
+    let top = f.y(d::DESIGN_H) - th - f.len(16.0);
+    ui.rounded(left, top, tw + pad * 2.0, th, th / 2.0, paint_a(0x0A1018, 0.94));
+    ui.border(left, top, tw + pad * 2.0, th, th / 2.0, paint_a(d::TEXT, d::HAIRLINE));
+    text(ui, f, Face::Regular, size, left + pad, top + th / 2.0 + f.len(6.0), paint(d::TEXT), &shown);
 }
 
 /// The approved background, scaled to cover the window so nothing letterboxes, over the design's

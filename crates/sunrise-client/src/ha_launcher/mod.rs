@@ -27,6 +27,7 @@ pub mod notices;
 pub mod platform;
 pub mod rimefell_assets;
 pub mod rimefell_design;
+pub mod rimefell_servers;
 pub mod rimefell_ui;
 pub mod search_queue;
 pub mod shader_catalog;
@@ -332,13 +333,13 @@ pub fn play(installed: bool) -> Result<(), String> {
     std::fs::write(&marker, b"")
         .map_err(|error| format!("Could not save the launch request. {error}"))?;
     let message = if installed {
-        sunrise_client::lang::get_or("starling.restart.play", "Starting Starling…")
+        sunrise_client::lang::get_or("starling.restart.play", "Starting Rimefell…")
     } else {
         sunrise_client::lang::get_or("starling.restart.setup", "Opening setup…")
     };
     if !crate::android::call_restart(&message) {
         let _ = std::fs::remove_file(marker);
-        return Err("Android could not start Starling. Try again.".into());
+        return Err("Android could not start Rimefell. Try again.".into());
     }
     Ok(())
 }

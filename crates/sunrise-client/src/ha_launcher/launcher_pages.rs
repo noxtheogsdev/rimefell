@@ -1290,7 +1290,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         self.targets.push((eq_btn_rect, Action::OpenControlEditor));
 
         let brand_w = (eq_btn_rect[0] - 66.0).max(70.0);
-        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Starling");
+        ui.text(Face::SemiBold, 16.0, 54.0, 10.0, my3_text(), "Rimefell");
         let fitted_version = ui.fit_text(Face::Regular, 11.0, &self.app_version, brand_w);
         ui.text(
             Face::Regular,
@@ -1370,19 +1370,23 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         );
 
         // ---- Rimefell shell ----
-        // With nothing overlaying the launcher and nothing installing, the twelve-page shell draws
-        // the whole frame itself: its rail, its top bar and its page. Every overlay keeps the
-        // legacy frame below, because the overlays are what let the player sign in, choose a
-        // folder and read errors, and they are drawn against that frame.
-        if !has_any_modal && !self.diagnostics_modal_open && !self.catalog.busy() && self.worker.is_none() {
+        // The twelve-page shell is the launcher's frame in every state now. Overlays (the setup
+        // dialog, login, chooser, notices, news, the exit prompt) draw on top of it instead of
+        // replacing it, so the legacy Starling frame below is never what the player sees.
+        let overlays_up = has_any_modal
+            || self.diagnostics_modal_open
+            || self.catalog.busy()
+            || self.worker.is_some();
+        {
             use crate::ha_launcher::rimefell_ui;
             self.targets.clear();
+            crate::ha_launcher::rimefell_servers::tick();
             let account = self
                 .login
                 .profile
                 .clone()
                 .unwrap_or_else(|| self.catalog.config.name.clone());
-            let servers = rimefell_ui::servers();
+            let servers = crate::ha_launcher::rimefell_servers::rows();
             let view = rimefell_ui::View {
                 active: rimefell_ui::active(),
                 account: &account,
@@ -1391,6 +1395,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 unread: None,
                 launching: self.launching,
                 servers: &servers,
+                status: (!self.catalog.status.is_empty()).then_some(self.catalog.status.as_str()),
             };
             let safe = Self::rimefell_safe_area(ui.density);
             for hit in rimefell_ui::draw(&mut ui, w, h, safe, &view) {
@@ -1399,22 +1404,26 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             if let Some(action) = self.pending_focus.take() {
                 self.focus = self.targets.iter().position(|(_, a)| *a == action);
             }
-            self.draw_press_feedback(&mut ui);
-            if !self.anim.intro_done {
-                if self.anim.intro_elapsed >= 1.55 {
-                    self.anim.intro_done = true;
-                } else {
-                    ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
-                    self.targets.clear();
-                    self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
+            if !overlays_up {
+                self.draw_press_feedback(&mut ui);
+                if !self.anim.intro_done {
+                    if self.anim.intro_elapsed >= 1.55 {
+                        self.anim.intro_done = true;
+                    } else {
+                        ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
+                        self.targets.clear();
+                        self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
+                    }
                 }
+                ui.finish();
+                if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
+                    crate::ha_launcher::client::ui_theme::reset_atlas();
+                }
+                return Ok(());
             }
-            ui.finish();
-            if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
-                crate::ha_launcher::client::ui_theme::reset_atlas();
-            }
-            return Ok(());
         }
+
+        if !overlays_up {
 
         // Draw gliding MY3 active indicator pill
         ui.rounded(
@@ -1637,7 +1646,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         [content_x + 12.0, btn_y + 4.0, play_w - 24.0, 26.0],
                         my3_text(),
                         if installed {
-                            "Starting Starling…"
+                            "Starting Rimefell…"
                         } else {
                             "Opening setup…"
                         },
@@ -1652,7 +1661,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         } else if installed {
                             "Play Minecraft 26.3"
                         } else {
-                            "Set up Starling"
+                            "Set up Rimefell"
                         },
                         Action::Play,
                         true,
@@ -2147,6 +2156,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             }
         }
 
+        }
+
         // Material You 3 Project Detail Modal (Versions, Modrinth Description, Gallery Screenshots)
         if self.catalog.project_modal.is_some() {
             self.draw_project_modal(&mut ui, w, h);
@@ -2211,7 +2222,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 x + 22.0,
                 y + 21.0,
                 my3_text(),
-                "Set up Starling",
+                "Set up Rimefell",
             );
             ui.text(
                 Face::Regular,
@@ -2287,7 +2298,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 x + 22.0,
                 y + 24.0,
                 my3_text(),
-                "Exit Starling?",
+                "Exit Rimefell?",
             );
             let bw = (width - 52.0) * 0.5;
             button(
@@ -6205,7 +6216,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             Some(Action::GameFiles) => {
                 self.catalog.status = if crate::ha_launcher::platform::open_documents(crate::ha_launcher::document_store::ROOT) {
                     "Game files opened. Worlds, mods, packs, shaders and reports are available here."
-                } else { "Open system Files > Starling." }.into();
+                } else { "Open system Files > Rimefell." }.into();
             }
             Some(Action::WorldFiles) => {
                 let id = crate::ha_launcher::document_store::folder_id(
@@ -6214,7 +6225,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 );
                 self.catalog.status = if crate::ha_launcher::platform::open_documents(&id) {
                     "In Android Files, select a complete world folder, then Copy to a folder you choose."
-                } else { "Open system Files > Starling > Worlds. Copy complete world folders while the game is closed." }.into();
+                } else { "Open system Files > Rimefell > Worlds. Copy complete world folders while the game is closed." }.into();
             }
             Some(Action::WorkerLimit) => self.open_chooser(chooser::Kind::WorkerLimit),
             Some(Action::ChooseWorkerLimit(limit)) => {
@@ -6255,7 +6266,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 self.catalog.status = if crate::ha_launcher::platform::open_documents(&id) {
                     "Opened in Files. Return here after copying files.".into()
                 } else {
-                    "Open the system Files app and choose Starling.".into()
+                    "Open the system Files app and choose Rimefell.".into()
                 };
             }
             Some(Action::Import(kind)) => {
@@ -6290,9 +6301,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             }
             Some(Action::Discord) => {
                 self.catalog.status = if crate::ha_launcher::platform::open_discord() {
-                    "Starling's Discord opened."
+                    "Rimefell's Discord opened."
                 } else {
-                    "No app available to open Starling's Discord."
+                    "No app available to open Rimefell's Discord."
                 }
                 .into();
             }
@@ -6414,24 +6425,97 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     }
                     // The banner's launch pill is the launcher's own Play.
                     Act::Launch => self.action(events)?,
-                    Act::HeroNext | Act::NewsAll => self.open_page(Page::Play),
-                    Act::ServersAll => crate::ha_launcher::rimefell_ui::set_active(7),
+                    Act::HeroNext => self.open_page(Page::Play),
+                    // News opens the launcher's own news sheet, drawn over the shell.
+                    Act::News(_) | Act::NewsAll => {
+                        self.news = Some(News {
+                            items: crate::ha_launcher::notices::all(
+                                &crate::ha_launcher::client::logging::private_home(),
+                                &crate::ha_launcher::platform::language(),
+                            ),
+                            scroll: 0.0,
+                        });
+                        self.pending_focus = Some(Action::Dismiss);
+                    }
+                    Act::ServersAll => {
+                        crate::ha_launcher::rimefell_ui::set_active(7);
+                        crate::ha_launcher::rimefell_servers::refresh(true);
+                        self.catalog.status = "Refreshing server counts…".into();
+                    }
+                    // The launcher cannot join a server by itself yet: say where to add it
+                    // instead of pretending the tap worked.
+                    Act::Connect(index) => {
+                        let rows = crate::ha_launcher::rimefell_servers::rows();
+                        self.catalog.status = match rows.get(index) {
+                            Some(row) => format!(
+                                "Joining {} from the launcher is not wired yet. Add {} under Multiplayer in Minecraft.",
+                                row.name, row.ip
+                            ),
+                            None => "That server is no longer listed.".to_string(),
+                        };
+                    }
                     // Deliberate: signing out hands over to the real login sheet, which has
-                    // fields, errors and account choices the shell does not draw. That sheet puts
-                    // has_any_modal up, so the frame behind it is the legacy launcher; drawing a
-                    // shell login is a separate piece of work, not an oversight here.
+                    // fields, errors and account choices the shell does not draw.
                     Act::SignOut => {
                         self.login.sign_out();
                         self.refresh_wardrobe_account();
                     }
                     Act::SettingsCard(_) => self.open_page(Page::Settings),
-                    // Rows, cards, footer links and Connect have nothing behind them yet: they are
-                    // drawn and hit-tested, and doing nothing is better than pretending.
-                    Act::Connect(_)
-                    | Act::News(_)
-                    | Act::PageAction
-                    | Act::Row(_)
-                    | Act::Footer(_) => {}
+                    Act::PageAction => {
+                        let active = crate::ha_launcher::rimefell_ui::active();
+                        if active == 7 {
+                            crate::ha_launcher::rimefell_servers::refresh(true);
+                            self.catalog.status = "Refreshing server counts…".into();
+                        } else {
+                            self.catalog.status = format!(
+                                "{}: this control is not wired to the launcher yet.",
+                                crate::ha_launcher::rimefell_ui::RAIL
+                                    .get(active)
+                                    .map_or("This page", |item| item.name)
+                            );
+                        }
+                    }
+                    Act::Row(index) => {
+                        let active = crate::ha_launcher::rimefell_ui::active();
+                        self.catalog.status = match active {
+                            2 => "Opening an instance from here is not wired yet. The installed instances are under Installed.".to_string(),
+                            3 => "Mod toggles here are not wired to the installed mods yet. Manage them under Installed.".to_string(),
+                            8 => "Account actions are under Settings > Account.".to_string(),
+                            _ => format!(
+                                "{} row {} is not wired to the launcher yet.",
+                                crate::ha_launcher::rimefell_ui::RAIL
+                                    .get(active)
+                                    .map_or("This", |item| item.name),
+                                index + 1
+                            ),
+                        };
+                    }
+                    Act::Footer(index) => match index {
+                        0 => {
+                            self.news = Some(News {
+                                items: crate::ha_launcher::notices::all(
+                                    &crate::ha_launcher::client::logging::private_home(),
+                                    &crate::ha_launcher::platform::language(),
+                                ),
+                                scroll: 0.0,
+                            });
+                            self.pending_focus = Some(Action::Dismiss);
+                        }
+                        1 => {
+                            self.catalog.status = if crate::ha_launcher::platform::open_discord() {
+                                "Rimefell's Discord opened.".into()
+                            } else {
+                                "No app available to open Rimefell's Discord.".into()
+                            };
+                        }
+                        _ => {
+                            self.catalog.status = if crate::ha_launcher::platform::open_repository() {
+                                "Repository opened in browser.".into()
+                            } else {
+                                "No browser available to open the repository.".into()
+                            };
+                        }
+                    },
                 }
             }
             Some(Action::Play) => self.action(events)?,
@@ -6649,7 +6733,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 self.catalog.status = if crate::ha_launcher::platform::open_documents("reports") {
                     "Opened Reports folder in system Files.".into()
                 } else {
-                    "Reports are saved in Starling's diagnostics.".into()
+                    "Reports are saved in Rimefell's diagnostics.".into()
                 };
             }
             Some(Action::ToggleOpenDirectly) => {
@@ -6665,11 +6749,11 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 self.catalog.config.save(&self.home)?;
                 self.catalog.status = if self.catalog.config.open_directly {
                     format!(
-                        "Starling now opens directly in profile {}. Press Launcher in the H menu or the pause menu to come back.",
+                        "Rimefell now opens directly in profile {}. Press Launcher in the H menu or the pause menu to come back.",
                         self.catalog.config.profile + 1
                     )
                 } else {
-                    "Starling opens in the launcher.".into()
+                    "Rimefell opens in the launcher.".into()
                 };
             }
             Some(Action::ToggleLauncherAnimations) => {
