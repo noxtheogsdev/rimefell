@@ -1,0 +1,90 @@
+name: release
+# Publishes the APK from a finished build run as a direct-download release asset.
+#
+# GitHub hands an Actions artifact over as a ZIP, which is no use on a phone. A release asset is a
+# plain link that serves the APK itself, so this workflow lifts the APK out of a build run and
+# attaches it to a pre-release. Trigger it by committing release-request.json (run id, tag, asset
+# name) on this branch, or by hand with workflow_dispatch.
+on:
+  push:
+    branches: [rimefell-port]
+    paths: ['release-request.json']
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Actions run id whose APK artifact to publish
+        required: true
+      tag:
+        description: Release tag
+        required: true
+      asset_name:
+        description: Asset file name
+        required: true
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the request
+        id: req
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          if os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch':
+              run_id = os.environ['IN_RUN_ID']
+              tag = os.environ['IN_TAG']
+              asset = os.environ['IN_ASSET']
+          else:
+              r = json.load(open('release-request.json'))
+              run_id = str(r['run_id'])
+              tag = r['tag']
+              asset = r['asset_name']
+          print('run_id=%s' % run_id)
+          print('tag=%s' % tag)
+          print('asset=%s' % asset)
+          PY
+        env:
+          IN_RUN_ID: ${{ inputs.run_id }}
+          IN_TAG: ${{ inputs.tag }}
+          IN_ASSET: ${{ inputs.asset_name }}
+      - name: Download the APK from the build run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run download "${{ steps.req.outputs.run_id }}" -R "${{ github.repository }}" -D dl
+          find dl -name '*.apk' -print
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          asset="${{ steps.req.outputs.asset }}"
+          apk=$(find dl -name '*.apk' | head -n1)
+          test -n "$apk"
+          cp "$apk" "$asset"
+          size=$(stat -c%s "$asset")
+          sha=$(sha256sum "$asset" | cut -d' ' -f1)
+          echo "$asset: $size bytes, sha256 $sha"
+          {
+            echo "Pre-release build, not a finished product."
+            echo
+            echo "| file | size (bytes) | sha256 |"
+            echo "| --- | --- | --- |"
+            echo "| $asset | $size | $sha |"
+            echo
+            echo "arm64-v8a, signed with Rimefell's release key."
+          } > notes.md
+          gh release create "${{ steps.req.outputs.tag }}" "$asset" \
+            --repo "${{ github.repository }}" \
+            --target rimefell-port \
+            --title "Rimefell ${{ steps.req.outputs.tag }}" \
+            --prerelease \
+            --notes-file notes.md
