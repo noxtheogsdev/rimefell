@@ -1387,11 +1387,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 .clone()
                 .unwrap_or_else(|| self.catalog.config.name.clone());
             let servers = crate::ha_launcher::rimefell_servers::rows();
+            // The population the server list last reported: the sum of the servers that
+            // answered. Nothing answered yet means no readout, not a made-up zero.
+            let online_total: u32 = servers.iter().filter(|row| row.up).map(|row| row.online).sum();
             let view = rimefell_ui::View {
                 active: rimefell_ui::active(),
                 account: &account,
-                // Nothing reports either of these yet: an absent readout is honest, a zero is not.
-                online: None,
+                online: (online_total > 0).then_some(online_total),
                 unread: None,
                 launching: self.launching,
                 servers: &servers,
