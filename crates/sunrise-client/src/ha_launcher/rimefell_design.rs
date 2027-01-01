@@ -67,7 +67,7 @@ pub const INDIA_TOTAL: usize = 10;
 
 /// The violet the chosen background puts behind the banner, and where it peaks.
 pub const HERO_GLOW: u32 = color::hex(0x2D2056, 255);
-pub const HERO_GLOW_X: f32 = 0.78;
+pub const HERO_GLOW_X: f32 = 0.30;
 pub const HERO_GLOW_Y: f32 = 0.46;
 pub const HERO_GLOW_R: f32 = 760.;
 

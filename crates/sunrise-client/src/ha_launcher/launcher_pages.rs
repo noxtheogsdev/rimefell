@@ -7470,6 +7470,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                                 .is_some_and(|view| drag.origin_y() / density_f64 >= view[0] as f64)
                             {
                                 self.catalog.scroll = (self.catalog.scroll + delta).max(0.0);
+                            } else {
+                                // The Rimefell shell draws its own lists and keeps its own offsets,
+                                // one per page, so a drag over a page moves that page's list only.
+                                crate::ha_launcher::rimefell_ui::scroll_by(
+                                    crate::ha_launcher::rimefell_ui::active(),
+                                    delta,
+                                );
                             }
                         }
                     }

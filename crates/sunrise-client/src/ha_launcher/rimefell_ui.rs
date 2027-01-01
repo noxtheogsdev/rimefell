@@ -130,6 +130,69 @@ thread_local! {
     static SCREEN: std::cell::Cell<[f32; 4]> = const { std::cell::Cell::new([0.0, 0.0, 0.0, 0.0]) };
 }
 
+thread_local! {
+    /// How far each page's list is scrolled, in dp, with one slot per rail item so no page's offset
+    /// can move another's. The value is clamped where the list is drawn, against that page's own
+    /// overflow, so a short list cannot be dragged and a long one stops at its last row.
+    static SCROLL: std::cell::RefCell<[f32; RAIL.len()]> =
+        const { std::cell::RefCell::new([0.0; RAIL.len()]) };
+}
+
+/// Move the active page's list by `dy` dp. Dragging up is positive, the same sense the rest of the
+/// launcher's lists use.
+pub fn scroll_by(page: usize, dy: f32) {
+    SCROLL.with(|s| {
+        if let Some(slot) = s.borrow_mut().get_mut(page) {
+            *slot += dy;
+        }
+    });
+}
+
+/// Put a page's list at a fixed offset from the top, in dp. The renderer uses it to draw a scrolled
+/// frame, and it is what a test would set; the app itself only ever nudges with [`scroll_by`].
+pub fn set_scroll(page: usize, dp: f32) {
+    SCROLL.with(|s| {
+        if let Some(slot) = s.borrow_mut().get_mut(page) {
+            *slot = dp.max(0.0);
+        }
+    });
+}
+
+/// How far a page's list is scrolled, clamped to what that page has to scroll: a list shorter than
+/// its viewport cannot be dragged at all, and the last row is the end of the travel.
+fn list_offset(page: usize, rows: usize, f: &Frame) -> f32 {
+    let max = f.len(ROW_H * rows.saturating_sub(LIST_ROWS) as f32).max(0.0);
+    SCROLL.with(|s| {
+        let mut s = s.borrow_mut();
+        let clamped = s.get(page).copied().unwrap_or(0.0).clamp(0.0, max);
+        if let Some(slot) = s.get_mut(page) {
+            *slot = clamped;
+        }
+        clamped
+    })
+}
+
+/// The plate a list sits on. The hairlines are not drawn here: they belong to the rows, which move
+/// with the scroll.
+fn list_plate(ui: &mut Ui, f: &Frame, rows: usize) -> [f32; 4] {
+    let h = ROW_H * rows as f32;
+    let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, h);
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
+    ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
+    r
+}
+
+/// The hairline above a row, at the row's scrolled position.
+fn row_rule(ui: &mut Ui, f: &Frame, r: [f32; 4]) {
+    ui.fill(r[0] + f.wid(24.0), r[1], r[2] - f.wid(48.0), f.rule(), paint_a(d::TEXT, 0.07));
+}
+
+/// Whether a row's rectangle is inside the list's viewport at all: a row scrolled out of sight keeps
+/// its place in the content but takes no touch, or a finger would land on something it cannot see.
+fn row_visible(r: [f32; 4], clip: [f32; 4]) -> bool {
+    r[1] + r[3] > clip[1] && r[1] < clip[1] + clip[3]
+}
+
 /// The hexagon's size as a fraction of the title's type size: it tracks the type when the wordmark
 /// shrinks instead of staying at a fixed length.
 const HEX_RATIO: f32 = 0.51;
@@ -267,8 +330,28 @@ pub struct Hit {
     pub act: Act,
 }
 
+/// The smallest target a finger can hit reliably, in dp. Anything drawn smaller still takes a tap
+/// over the whole floor, which is what stops a 20-dp rail glyph needing two taps.
+const MIN_TAP_DP: f32 = 48.0;
+
 fn hit(hits: &mut Vec<Hit>, rect: [f32; 4], act: Act) {
-    hits.push(Hit { rect, act });
+    push_hit(hits, rect, act, MIN_TAP_DP, MIN_TAP_DP);
+}
+
+/// A target whose neighbours sit closer than a full floor: it grows to the largest size that still
+/// fits the space it has, so two neighbours can never swallow each other's taps.
+fn hit_capped(hits: &mut Vec<Hit>, rect: [f32; 4], act: Act, cap_w: f32, cap_h: f32) {
+    push_hit(hits, rect, act, cap_w.min(MIN_TAP_DP), cap_h.min(MIN_TAP_DP));
+}
+
+/// Grows a drawn rectangle to the given floor around its own centre, so the target stays where the
+/// control looks like it is.
+fn push_hit(hits: &mut Vec<Hit>, rect: [f32; 4], act: Act, floor_w: f32, floor_h: f32) {
+    let (w, h) = (rect[2].max(floor_w), rect[3].max(floor_h));
+    hits.push(Hit {
+        rect: [rect[0] - (w - rect[2]) * 0.5, rect[1] - (h - rect[3]) * 0.5, w, h],
+        act,
+    });
 }
 
 thread_local! {
@@ -371,15 +454,21 @@ fn server_icon(ui: &mut Ui, key: &'static str, cx: f32, cy: f32, size: f32) -> b
 fn glow(ui: &mut Ui, f: &Frame) {
     let cx = f.x(d::HERO_X + d::HERO_W * d::HERO_GLOW_X);
     let cy = f.y(d::HERO_Y + d::HERO_H * d::HERO_GLOW_Y);
-    // Small enough to sit inside the banner from the glow point, so no part of it reaches the
-    // panel, the section header or the cards. 240 is what the render's falloff measures.
-    let max_r = f.len(240.0);
+    // The mock's wash is wide, reaching from behind the wordmark across most of the banner, so the
+    // plates are the design's own radius and the scissor is what keeps them off the panel, the
+    // section header and the cards. Inset by the corner radius so the scissor's square corners
+    // never square off the banner's arcs.
+    let inset = f.len(d::HERO_R);
+    let r0 = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, d::HERO_H);
+    ui.set_clip(Some([r0[0] + inset, r0[1] + inset, r0[2] - inset * 2.0, r0[3] - inset * 2.0]));
+    let max_r = f.len(d::HERO_GLOW_R);
     let steps = 22;
     for i in 0..steps {
         let k = i as f32 / (steps - 1) as f32;
         let r = max_r * (1.0 - k) + f.len(6.0);
-        ui.rounded(cx - r, cy - r, r * 2.0, r * 2.0, r, paint_a(d::HERO_GLOW, 0.07));
+        ui.rounded(cx - r, cy - r, r * 2.0, r * 2.0, r, paint_a(d::HERO_GLOW, 0.05));
     }
+    ui.set_clip(None);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -398,7 +487,10 @@ fn draw_rail(ui: &mut Ui, f: &Frame, active: usize, hits: &mut Vec<Hit>) {
         }
         let ink = if i == active { paint(d::ACCENT) } else { paint_a(d::TEXT, d::ICON) };
         glyph(ui, f, item.glyph, f.x(d::RAIL_W / 2.0), f.y(top + 24.0), f.len(11.0), ink);
-        hit(hits, rect, Act::Rail(i));
+        // Twelve items sit 60 design px apart, which is about 24 dp on a phone: less than a 48-dp
+        // floor, so the target is capped at the gap and the rail's own width rather than letting
+        // neighbours swallow each other's taps.
+        hit_capped(hits, rect, Act::Rail(i), f.wid(d::RAIL_W), f.len(58.0));
     }
 }
 
@@ -546,7 +638,9 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         let lw2 = ui.measure(Face::Medium, f.len(d::T_TINY), label);
         text(ui, f, Face::Medium, f.len(d::T_TINY), px + (pw - lw2) / 2.0, py + ph / 2.0 + f.len(5.0),
             paint(d::CONNECT), label);
-        hit(hits, [px, py, pw, ph], Act::Connect(i));
+        // The panel's rows are 54 design px apart, so the tap floor is the pitch: any taller and
+        // the row below would take the tap.
+        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(54.0));
     }
     ui.set_clip(None);
 }
@@ -679,15 +773,27 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         ("JEI", "19.4.0 · utility", true),
         ("AppleSkin", "3.0.2 · utility", false),
     ];
-    rows_plate(ui, f, mods.len());
+    let off = list_offset(3, mods.len(), f);
+    let shown = mods.len().clamp(1, LIST_ROWS);
+    list_plate(ui, f, shown);
+    let clip = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32);
+    ui.set_clip(Some(clip));
     for (i, (name, note, on)) in mods.iter().enumerate() {
-        let r = row_rect(f, i);
+        let r0 = row_rect(f, i);
+        let r = [r0[0], r0[1] - off, r0[2], r0[3]];
+        if !row_visible(r, clip) {
+            continue;
+        }
+        if i > 0 {
+            row_rule(ui, f, r);
+        }
         text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
         text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), note);
         toggle(ui, f, r[0] + r[2] - f.len(26.0), r[1] + r[3] / 2.0, *on);
-        hit(hits, r, Act::Row(i));
+        hit_capped(hits, r, Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }
+    ui.set_clip(None);
 }
 
 fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
@@ -701,9 +807,20 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         ("S", 0xF5A623, "Skyblock", "1.21.4 · Fabric 0.16.9 · 3 GB", "", false),
         ("M", 0xE05B5B, "Modded 1.19", "1.19.2 · Forge 43.3 · 8 GB", "Needs update", false),
     ];
-    rows_plate(ui, f, rows.len());
+    let off = list_offset(2, rows.len(), f);
+    let shown = rows.len().clamp(1, LIST_ROWS);
+    list_plate(ui, f, shown);
+    let clip = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32);
+    ui.set_clip(Some(clip));
     for (i, (letter, tint, name, note, badge, is_default)) in rows.iter().enumerate() {
-        let r = row_rect(f, i);
+        let r0 = row_rect(f, i);
+        let r = [r0[0], r0[1] - off, r0[2], r0[3]];
+        if !row_visible(r, clip) {
+            continue;
+        }
+        if i > 0 {
+            row_rule(ui, f, r);
+        }
         let side = f.len(40.0);
         let ax = r[0] + f.wid(26.0);
         let ay = r[1] + (r[3] - side) / 2.0;
@@ -741,8 +858,9 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         ui.rounded(px, py, play_w, play_h, f.len(9.0), fill);
         let ink = if *is_default { rgb(0x0B0F16) } else { paint(d::TEXT) };
         text(ui, f, Face::Medium, f.len(17.0), px + (play_w - lw2) / 2.0, py + play_h / 2.0 + f.len(6.0), ink, label);
-        hit(hits, [px, py, play_w, play_h], Act::Row(i));
+        hit_capped(hits, [px, py, play_w, play_h], Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }
+    ui.set_clip(None);
 }
 
 fn draw_store(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
@@ -798,11 +916,21 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
     if let Some(rect) = page_head(ui, f, "Servers", "Indian servers, sorted by who is on now", "Refresh") {
         hit(hits, rect, Act::PageAction);
     }
-    let shown = view.servers.len().max(1).min(9);
-    rows_plate(ui, f, shown);
-    ui.set_clip(Some(f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32)));
-    for (i, row) in view.servers.iter().take(shown).enumerate() {
-        let r = row_rect(f, i);
+    let rows = view.servers.len();
+    let shown = rows.clamp(1, LIST_ROWS);
+    let off = list_offset(7, rows, f);
+    list_plate(ui, f, shown);
+    let clip = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H * shown as f32);
+    ui.set_clip(Some(clip));
+    for (i, row) in view.servers.iter().enumerate() {
+        let r0 = row_rect(f, i);
+        let r = [r0[0], r0[1] - off, r0[2], r0[3]];
+        if !row_visible(r, clip) {
+            continue;
+        }
+        if i > 0 {
+            row_rule(ui, f, r);
+        }
         let side = f.len(40.0);
         let ax = r[0] + f.wid(26.0);
         let ay = r[1] + (r[3] - side) / 2.0;
@@ -828,7 +956,8 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
         ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
         let lw = ui.measure(Face::Medium, f.len(16.0), "Connect");
         text(ui, f, Face::Medium, f.len(16.0), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Connect");
-        hit(hits, [px, py, pw, ph], Act::Connect(i));
+        // Rows sit ROW_H apart, so that is the most the tap floor can grow to.
+        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(ROW_H));
     }
     ui.set_clip(None);
 }
@@ -994,6 +1123,9 @@ fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 
 /// The row height and where the first row starts, in design pixels, for every list page.
 const ROW_H: f32 = 78.0;
+/// How many rows of a list fit on a page at the design's row height: ROW_TOP plus this many rows
+/// still ends inside the 1080 design height, and anything longer scrolls.
+const LIST_ROWS: usize = 9;
 const ROW_TOP: f32 = 186.0;
 
 // ---------------------------------------------------------------------------------------------

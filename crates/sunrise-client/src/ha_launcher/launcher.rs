@@ -628,8 +628,15 @@ impl ApplicationHandler for Launcher {
                     news.scroll = (news.scroll - y).max(0.0);
                 } else if let Some(chooser) = &mut self.chooser {
                     chooser.scroll = (chooser.scroll - y).max(0.0);
-                } else {
+                } else if self.list_view.is_some() {
                     self.catalog.scroll = (self.catalog.scroll - y).max(0.0);
+                } else {
+                    // The shell's pages keep their own offsets, one per page; the wheel moves the
+                    // page that is showing and no other.
+                    crate::ha_launcher::rimefell_ui::scroll_by(
+                        crate::ha_launcher::rimefell_ui::active(),
+                        -y,
+                    );
                 }
                 Ok(())
             }
