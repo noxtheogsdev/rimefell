@@ -234,6 +234,8 @@ impl AnimState {
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Action {
     Page(Page),
+    /// A tap on the Rimefell shell's rail: the rail item's index in `rimefell_ui::RAIL`.
+    RimefellRail(usize),
     SettingsCat(SettingsCategory),
     Play,
     ChooseSetupDestination(bool),
@@ -1094,6 +1096,73 @@ impl Launcher {
         true
     }
 
+    /// The press feedback every target gets: the plate under the finger while it is down, and a
+    /// short flash after the tap lands. Shared by the legacy frame and the shell so a tap looks the
+    /// same whichever one drew the frame.
+    fn draw_press_feedback(&mut self, ui: &mut Ui) {
+        if self.mouse_down || self.drag.as_ref().is_some_and(|drag| !drag.moved) {
+            let point = [
+                self.cursor.0 as f32 / ui.density,
+                self.cursor.1 as f32 / ui.density,
+            ];
+            if let Some(([x, y, w, h], _)) = self.targets.iter().rev().find(|(rect, _)| {
+                point[0] >= rect[0]
+                    && point[0] <= rect[0] + rect[2]
+                    && point[1] >= rect[1]
+                    && point[1] <= rect[1] + rect[3]
+            }) {
+                ui.rounded(
+                    *x,
+                    *y,
+                    *w,
+                    *h,
+                    (*h * 0.42).clamp(10.0, 22.0),
+                    crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
+                );
+            }
+        }
+        if !self.mouse_down
+            && self.drag.is_none()
+            && let Some((action, time)) = self.feedback
+            && time.elapsed() < std::time::Duration::from_millis(160)
+            && let Some(([x, y, w, h], _)) = self.targets.iter().find(|(_, a)| *a == action)
+        {
+            ui.rounded(
+                *x,
+                *y,
+                *w,
+                *h,
+                (*h * 0.42).clamp(10.0, 22.0),
+                crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
+            );
+        }
+    }
+
+    /// Opens a client page. This is what a rail tap did before the shell took the rail over, kept
+    /// in one place so the shell's rail and any other caller take the same path.
+    fn open_page(&mut self, page: Page) {
+        if page == Page::Skins {
+            self.wardrobe.open(
+                &self.catalog.config.name,
+                &self.catalog.config.microsoft_client_id,
+            );
+        }
+        self.catalog.editing = None;
+        self.catalog.project_modal = None;
+        self.catalog.modal_worker = None;
+        if crate::ha_launcher::platform::active() {
+            crate::ha_launcher::platform::hide();
+        }
+        if page == Page::Settings && self.catalog.page == Page::Settings {
+            self.catalog.settings_category = SettingsCategory::Overview;
+        }
+        self.catalog.page = page;
+        self.catalog.scroll = 0.0;
+        self.error = None;
+        self.catalog.offset = 0;
+        self.catalog.browse(&self.home);
+    }
+
     pub(super) fn draw_pages(&mut self) -> Result<()> {
         // Page drawing borrows `self` mutably (settings and the project modal do), so lend the
         // renderer and its resources out as plain locals while the frame is built, and put them
@@ -1293,7 +1362,7 @@ impl Launcher {
                 .clone()
                 .unwrap_or_else(|| self.catalog.config.name.clone());
             let view = rimefell_ui::View {
-                active: rimefell_rail_index(self.catalog.page),
+                active: rimefell_ui::active(),
                 account: &account,
                 online: 0,
                 unread: 0,
@@ -1301,13 +1370,12 @@ impl Launcher {
             };
             let rail = rimefell_ui::draw(&mut ui, w, h, SafeArea::ZERO, &view);
             for (rect, action) in rail.iter().zip(RIMEFELL_RAIL_ACTIONS) {
-                if let Some(action) = action {
-                    self.targets.push((*rect, action));
-                }
+                self.targets.push((*rect, action));
             }
             if let Some(action) = self.pending_focus.take() {
                 self.focus = self.targets.iter().position(|(_, a)| *a == action);
             }
+            self.draw_press_feedback(&mut ui);
             if !self.anim.intro_done {
                 if self.anim.intro_elapsed >= 1.55 {
                     self.anim.intro_done = true;
@@ -2227,42 +2295,7 @@ impl Launcher {
                 f64::from((y + h / 2.0) * ui.density),
             );
         }
-        if self.mouse_down || self.drag.as_ref().is_some_and(|drag| !drag.moved) {
-            let point = [
-                self.cursor.0 as f32 / ui.density,
-                self.cursor.1 as f32 / ui.density,
-            ];
-            if let Some(([x, y, w, h], _)) = self.targets.iter().rev().find(|(rect, _)| {
-                point[0] >= rect[0]
-                    && point[0] <= rect[0] + rect[2]
-                    && point[1] >= rect[1]
-                    && point[1] <= rect[1] + rect[3]
-            }) {
-                ui.rounded(
-                    *x,
-                    *y,
-                    *w,
-                    *h,
-                    (*h * 0.42).clamp(10.0, 22.0),
-                    crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
-                );
-            }
-        }
-        if !self.mouse_down
-            && self.drag.is_none()
-            && let Some((action, time)) = self.feedback
-            && time.elapsed() < std::time::Duration::from_millis(160)
-            && let Some(([x, y, w, h], _)) = self.targets.iter().find(|(_, a)| *a == action)
-        {
-            ui.rounded(
-                *x,
-                *y,
-                *w,
-                *h,
-                (*h * 0.42).clamp(10.0, 22.0),
-                crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
-            );
-        }
+        self.draw_press_feedback(&mut ui);
         crate::ha_launcher::documents::draw_ui(&mut ui);
         if !self.anim.intro_done {
             if self.anim.intro_elapsed >= 1.55 {
@@ -6345,27 +6378,12 @@ impl Launcher {
                 self.refresh_wardrobe_account();
             }
             Some(Action::LoginLink) => self.login.open_link(),
-            Some(Action::Page(page)) => {
-                if page == Page::Skins {
-                    self.wardrobe.open(
-                        &self.catalog.config.name,
-                        &self.catalog.config.microsoft_client_id,
-                    );
+            Some(Action::Page(page)) => self.open_page(page),
+            Some(Action::RimefellRail(index)) => {
+                crate::ha_launcher::rimefell_ui::set_active(index);
+                if let Some(page) = RIMEFELL_RAIL_PAGES.get(index).copied().flatten() {
+                    self.open_page(page);
                 }
-                self.catalog.editing = None;
-                self.catalog.project_modal = None;
-                self.catalog.modal_worker = None;
-                if crate::ha_launcher::platform::active() {
-                    crate::ha_launcher::platform::hide();
-                }
-                if page == Page::Settings && self.catalog.page == Page::Settings {
-                    self.catalog.settings_category = SettingsCategory::Overview;
-                }
-                self.catalog.page = page;
-                self.catalog.scroll = 0.0;
-                self.error = None;
-                self.catalog.offset = 0;
-                self.catalog.browse(&self.home);
             }
             Some(Action::Play) => self.action(events)?,
             Some(Action::ChooseSetupDestination(directly)) => {
@@ -7432,32 +7450,38 @@ fn wrap_text_lines(ui: &Ui, face: Face, size: f32, text: &str, max_w: f32) -> Ve
     lines
 }
 
-/// The rail item a page sits on, in `rimefell_ui::RAIL`'s order. Packs and shaders live inside
-/// Mods in that rail, so they land on the Mods item.
-fn rimefell_rail_index(page: crate::ha_launcher::catalog::Page) -> usize {
-    use crate::ha_launcher::catalog::Page;
-    match page {
-        Page::Play => 0,
-        Page::Installed => 2,
-        Page::Mods | Page::Packs | Page::Shaders => 3,
-        Page::Skins => 4,
-        Page::Settings => 10,
-    }
-}
 
-/// What each rail item opens. `None` keeps the item drawn and inert: those six pages have no
-/// client page behind them yet, so a tap must not pretend otherwise.
-const RIMEFELL_RAIL_ACTIONS: [Option<Action>; 12] = [
-    Some(Action::Page(crate::ha_launcher::catalog::Page::Play)), // Home
-    None,                                                       // News
-    Some(Action::Page(crate::ha_launcher::catalog::Page::Installed)), // Instances
-    Some(Action::Page(crate::ha_launcher::catalog::Page::Mods)), // Mods
-    Some(Action::Page(crate::ha_launcher::catalog::Page::Skins)), // Cosmetics
-    None,                                                       // Themes
-    None,                                                       // Screenshots
-    None,                                                       // Servers
-    None,                                                       // Profile
-    None,                                                       // Store
-    Some(Action::Page(crate::ha_launcher::catalog::Page::Settings)), // Settings
-    None,                                                       // Help
+/// The client page behind each rail item, in `rimefell_ui::RAIL`'s order. `None` is a page the
+/// shell draws itself: those have no client page to open, so a tap only moves the shell.
+const RIMEFELL_RAIL_PAGES: [Option<crate::ha_launcher::catalog::Page>; 12] = [
+    Some(crate::ha_launcher::catalog::Page::Play), // Home
+    None,                                          // News
+    Some(crate::ha_launcher::catalog::Page::Installed), // Instances
+    Some(crate::ha_launcher::catalog::Page::Mods), // Mods
+    Some(crate::ha_launcher::catalog::Page::Skins), // Cosmetics
+    None,                                          // Themes
+    None,                                          // Screenshots
+    None,                                          // Servers
+    None,                                          // Profile
+    None,                                          // Store
+    Some(crate::ha_launcher::catalog::Page::Settings), // Settings
+    None,                                          // Help
 ];
+
+/// What each rail item does: always the shell's own page, and the client page behind it when it
+/// has one.
+const RIMEFELL_RAIL_ACTIONS: [Action; 12] = [
+    Action::RimefellRail(0),
+    Action::RimefellRail(1),
+    Action::RimefellRail(2),
+    Action::RimefellRail(3),
+    Action::RimefellRail(4),
+    Action::RimefellRail(5),
+    Action::RimefellRail(6),
+    Action::RimefellRail(7),
+    Action::RimefellRail(8),
+    Action::RimefellRail(9),
+    Action::RimefellRail(10),
+    Action::RimefellRail(11),
+];
+
