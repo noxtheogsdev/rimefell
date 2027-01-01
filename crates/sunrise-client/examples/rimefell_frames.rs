@@ -146,8 +146,8 @@ fn triangle(
     }
     let mut min_x = p0[0].min(p1[0]).min(p2[0]).floor().max(0.0);
     let mut min_y = p0[1].min(p1[1]).min(p2[1]).floor().max(0.0);
-    let mut max_x = p0[0].max(p1[0]).max(p2[0]).ceil().min(f32::from(w as u16));
-    let mut max_y = p0[1].max(p1[1]).max(p2[1]).ceil().min(f32::from(h as u16));
+    let mut max_x = p0[0].max(p1[0]).max(p2[0]).ceil().min(w as f32);
+    let mut max_y = p0[1].max(p1[1]).max(p2[1]).ceil().min(h as f32);
     if let Some([cx0, cy0, cx1, cy1]) = clip {
         min_x = min_x.max(cx0.floor());
         min_y = min_y.max(cy0.floor());
