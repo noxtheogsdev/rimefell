@@ -117,6 +117,10 @@ pub fn servers() -> Vec<ServerRow> {
         .collect()
 }
 
+/// The hexagon's size as a fraction of the title's type size: it tracks the type when the wordmark
+/// shrinks instead of staying at a fixed length.
+const HEX_RATIO: f32 = 0.51;
+
 /// The design space, converted into the client's dp.
 struct Frame {
     sx: f32,
@@ -267,12 +271,7 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     // The design's near-black field. The player's chosen background image goes over this once the
     // asset is wired; the plates below already sit on it either way.
     ui.fill(0.0, 0.0, w, h, paint(0x02040A));
-    // The glow belongs behind the banner only: clipped to it, it cannot wash over the panel or the
-    // news column the way three unclipped plates did.
-    let banner = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, d::HERO_H);
-    ui.set_clip(Some(banner));
     glow(ui, &f);
-    ui.set_clip(None);
 
     let mut hits = Vec::new();
     draw_rail(ui, &f, view.active, &mut hits);
@@ -290,26 +289,29 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
         9 => draw_store(ui, &f, &mut hits),
         10 => draw_settings(ui, &f, &mut hits),
         11 => draw_help(ui, &f, &mut hits),
-        i => draw_list_page(ui, &f, i, &mut hits),
+        // Every rail index is handled above. A thirteenth item cannot draw a blank page: it draws
+        // Home, and the assert catches the mistake in debug builds.
+        other => {
+            debug_assert!(other < RAIL.len(), "rail item {other} has no page");
+            draw_home(ui, &f, view, &mut hits)
+        }
     }
     hits
 }
 
-/// The violet the chosen background puts behind the banner: three soft plates, widest and faintest
-/// first, standing in for the glow the render has there.
+/// The violet the chosen background puts behind the banner. Centred on the glow point inside the
+/// banner and built from many faint concentric plates, so it falls off instead of showing edges.
+/// The plates are rounded like the banner and inset from its corners, because the scissor is a
+/// rectangle and a clipped plate would paint the notch outside the arc.
 fn glow(ui: &mut Ui, f: &Frame) {
-    for (i, alpha) in [0.05_f32, 0.07, 0.09].into_iter().enumerate() {
-        let spread = f.len(d::HERO_GLOW_R) * (0.55 + 0.15 * i as f32);
-        let cx = f.x(d::DESIGN_W * d::HERO_GLOW_X);
-        let cy = f.y(d::DESIGN_H * d::HERO_GLOW_Y);
-        ui.rounded(
-            cx - spread,
-            cy - spread * 0.62,
-            spread * 2.0,
-            spread * 1.24,
-            spread * 0.5,
-            paint_a(d::HERO_GLOW, alpha),
-        );
+    let cx = f.x(d::HERO_X + d::HERO_W * d::HERO_GLOW_X);
+    let cy = f.y(d::HERO_Y + d::HERO_H * d::HERO_GLOW_Y);
+    let max_r = f.len(d::HERO_GLOW_R).min(f.wid(d::HERO_W) * 0.46).max(f.len(20.0));
+    let steps = 22;
+    for i in 0..steps {
+        let k = i as f32 / (steps - 1) as f32;
+        let r = max_r * (1.0 - k) + f.len(6.0);
+        ui.rounded(cx - r, cy - r, r * 2.0, r * 2.0, r, paint_a(d::HERO_GLOW, 0.035));
     }
 }
 
@@ -340,9 +342,9 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
     let w0 = text(ui, f, Face::Regular, size, f.x(110.0), base, paint_a(d::TEXT, d::TEXT_DIM), lead);
     let w1 = text(ui, f, Face::Medium, size, f.x(110.0) + w0, base, paint(d::TEXT), view.account);
     // The owner's crown, then the account chevron.
-    let cx = f.x(110.0) + w0 + w1 + f.len(8.0);
+    let cx = f.x(110.0) + w0 + w1 + f.wid(8.0);
     crown(ui, f, cx, base - f.len(7.0), paint(d::CROWN));
-    chevron_down(ui, f, cx + f.len(20.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
+    chevron_down(ui, f, cx + f.wid(20.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
 
     // The population the server list last reported. Nothing has reported yet, so the readout and
     // its live dot stay off rather than claiming a live zero.
@@ -351,7 +353,7 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
         let ow = ui.measure(Face::Regular, size, &label);
         text(ui, f, Face::Regular, size, f.x(d::RIGHT) - ow, base, paint(d::TEXT), &label);
         let dot = f.len(5.5);
-        let dx = f.x(d::RIGHT) - ow - f.len(18.0);
+        let dx = f.x(d::RIGHT) - ow - f.wid(18.0);
         ui.rounded(dx - dot, base - f.len(13.0), dot * 2.0, dot * 2.0, dot, paint(d::LIVE));
     }
 }
@@ -377,13 +379,14 @@ fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // from 20:9 the wordmark would overflow: shrink the type until the group fits the box with its
     // minimum gaps, rather than letting the gaps clamp and push CLIENT out past the hexagon.
     let box_w = f.wid(613.0);
-    let hex = f.len(36.0);
     let min_gap = f.wid(10.0);
     let mut title_size = f.len(d::T_TITLE);
+    let mut hex = title_size * HEX_RATIO;
     let mut wa = ui.measure(Face::SemiBold, title_size, a);
     let mut wb = ui.measure(Face::SemiBold, title_size, b);
     while wa + wb + hex + min_gap * 2.0 > box_w && title_size > f.len(24.0) {
         title_size -= f.len(1.0).max(0.5);
+        hex = title_size * HEX_RATIO;
         wa = ui.measure(Face::SemiBold, title_size, a);
         wb = ui.measure(Face::SemiBold, title_size, b);
     }
@@ -391,7 +394,9 @@ fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let base = f.y(291.0);
     let tx = f.x(228.0);
     text(ui, f, Face::SemiBold, title_size, tx, base, paint(d::TEXT), a);
-    hexagon(ui, f, tx + wa + gap, base - f.len(38.0), hex, paint(d::ACCENT));
+    // `hexagon` is centre-anchored, so hand it the middle of the slot the gap maths reserved, and
+    // sit it on the cap's midline rather than a fixed offset.
+    hexagon(ui, f, tx + wa + gap + hex * 0.5, base - title_size * 0.36, hex, paint(d::ACCENT));
     text(ui, f, Face::SemiBold, title_size, tx + wa + gap + hex + gap, base, paint(d::TEXT), b);
 
     // The launch pill.
@@ -410,7 +415,7 @@ fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         paint_a(d::TEXT, d::TEXT_DIM), "1.21.9  ·  Fabric 0.17.2  ·  4 GB allocated");
 
     // The round next button, bottom right of the banner.
-    let cx = r[0] + r[2] - f.len(49.0);
+    let cx = r[0] + r[2] - f.wid(49.0);
     let cy = r[1] + r[3] - f.len(47.0);
     let rad = f.len(27.0);
     ui.rounded(cx - rad, cy - rad, rad * 2.0, rad * 2.0, rad, paint(0xF7F9FC));
@@ -441,7 +446,7 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         paint(d::CONNECT), &format!("(India · {})", view.servers.len()));
     let link = "All servers";
     let lw = ui.measure(Face::Regular, f.len(d::T_SMALL), link);
-    let lx = f.x(d::RIGHT) - f.len(30.0) - lw;
+    let lx = f.x(d::RIGHT) - f.wid(30.0) - lw;
     text(ui, f, Face::Regular, f.len(d::T_SMALL), lx, head, paint_a(d::TEXT, d::TEXT_DIM), link);
     let link_h = f.len(d::T_SMALL);
     hit(hits, [lx, head - link_h, lw, link_h * 1.35], Act::ServersAll);
@@ -485,9 +490,9 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 
     let link = "Explore the launcher";
     let lw = ui.measure(Face::Regular, f.len(d::T_SMALL), link);
-    let lx = f.x(d::RIGHT) - f.len(18.0) - lw;
+    let lx = f.x(d::RIGHT) - f.wid(18.0) - lw;
     text(ui, f, Face::Regular, f.len(d::T_SMALL), lx, base, paint_a(d::TEXT, d::TEXT_DIM), link);
-    chevron_right(ui, f, f.x(d::RIGHT) - f.len(12.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
+    chevron_right(ui, f, f.x(d::RIGHT) - f.wid(12.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
     let link_h = f.len(d::T_SMALL);
     hit(hits, [lx, base - link_h, lw + f.wid(20.0), link_h * 1.35], Act::NewsAll);
 
@@ -512,12 +517,12 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         }
 
         let dot = f.len(6.5);
-        ui.rounded(r[0] + f.len(17.0) - dot, r[1] + f.len(17.0) - dot, dot * 2.0, dot * 2.0, dot, paint(d::LIVE));
+        ui.rounded(r[0] + f.wid(17.0) - dot, r[1] + f.len(17.0) - dot, dot * 2.0, dot * 2.0, dot, paint(d::LIVE));
         text(ui, f, Face::Medium, f.len(18.0), r[0] + f.wid(22.0), r[1] + f.len(107.0), paint(d::TEXT), title);
         text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(22.0), r[1] + f.len(131.0),
             paint_a(d::TEXT, d::TEXT_DIM), sub);
 
-        let cx = r[0] + r[2] - f.len(28.0);
+        let cx = r[0] + r[2] - f.wid(28.0);
         let cy = r[1] + f.len(119.0);
         let rad = f.len(17.0);
         ui.rounded(cx - rad, cy - rad, rad * 2.0, rad * 2.0, rad, paint_a(d::TEXT, 0.12));
@@ -844,15 +849,11 @@ fn draw_news_page(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         ("Christmas bundle", "Limited run"),
         ("Rimefell 0.2.0", "Release notes"),
     ];
-    let gap_x = 23.0;
-    let gap_y = 19.0;
-    let w = (d::RIGHT - d::LEFT - gap_x) / 2.0;
-    let top = 186.0;
-    let h = 135.0;
+    // The same geometry as Home's cards, so one story looks the same on both screens.
     for (i, (title, note)) in cards.iter().enumerate() {
-        let x = d::LEFT + (i % 2) as f32 * (w + gap_x);
-        let y = top + (i / 2) as f32 * (h + gap_y);
-        let r = f.rect(x, y, w, h);
+        let x = d::LEFT + (i % 3) as f32 * (d::CARD_W + d::CARD_GAP);
+        let y = d::CARD_Y + (i / 3) as f32 * (d::CARD_H + d::CARD_ROW_GAP);
+        let r = f.rect(x, y, d::CARD_W, d::CARD_H);
         card(ui, f, r, title, note, None);
         hit(hits, r, Act::News(i));
     }
@@ -864,15 +865,15 @@ fn draw_cosmetics(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         hit(hits, rect, Act::PageAction);
     }
     let items: [(&str, &str, u32); 4] = [
-        ("Slate Cape", "Equipped", 0x5A6B7C),
-        ("Lime Wings", "Equip", 0xB6FF3D),
-        ("Crimson Hat", "Equip", 0xC0392B),
-        ("Violet Trail", "Locked", 0x7A4FBF),
+        ("Shard Cape", "Equipped", 0x5A6B7C),
+        ("Lime Cape", "Equip", 0xB6FF3D),
+        ("Ember Wings", "Equip", 0xC0392B),
+        ("Void Wings", "Locked", 0x7A4FBF),
     ];
     let gap = 23.0;
     let w = (d::RIGHT - d::LEFT - gap * 3.0) / 4.0;
     for (i, (title, note, colour)) in items.iter().enumerate() {
-        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 300.0);
+        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 214.0);
         card(ui, f, r, title, note, Some(*colour));
         hit(hits, r, Act::Row(i));
     }
@@ -891,7 +892,7 @@ fn draw_themes(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let gap = 23.0;
     let w = (d::RIGHT - d::LEFT - gap * 2.0) / 3.0;
     for (i, (title, note, colour)) in items.iter().enumerate() {
-        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 300.0);
+        let r = f.rect(d::LEFT + i as f32 * (w + gap), 186.0, w, 214.0);
         card(ui, f, r, title, note, Some(*colour));
         hit(hits, r, Act::Row(i));
     }
@@ -905,63 +906,6 @@ fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let r = f.rect(d::LEFT, 186.0, d::RIGHT - d::LEFT, 180.0);
     card(ui, f, r, "No screenshots yet", "They appear here after you take one in game", None);
     hit(hits, r, Act::Row(0));
-}
-
-/// The pages the shell draws as a list of rows: News, Cosmetics, Themes, Screenshots.
-fn draw_list_page(ui: &mut Ui, f: &Frame, page: usize, hits: &mut Vec<Hit>) {
-    let (title, subtitle, action) = page_copy(page);
-    if let Some(rect) = page_head(ui, f, title, subtitle, action) {
-        hit(hits, rect, Act::PageAction);
-    }
-    let rows = page_rows(page);
-    rows_plate(ui, f, rows.len());
-    for (i, (name, note)) in rows.iter().enumerate() {
-        let r = row_rect(f, i);
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
-            paint_a(d::TEXT, d::TEXT_FAINT), note);
-        let pw = f.wid(120.0);
-        let ph = f.len(38.0);
-        let px = r[0] + r[2] - f.wid(30.0) - pw;
-        let py = r[1] + (r[3] - ph) / 2.0;
-        ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
-        let lw = ui.measure(Face::Medium, f.len(16.0), "Open");
-        text(ui, f, Face::Medium, f.len(16.0), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Open");
-        hit(hits, r, Act::Row(i));
-    }
-}
-
-fn page_copy(page: usize) -> (&'static str, &'static str, &'static str) {
-    match page {
-        1 => ("News", "What shipped, and what is coming", "Mark read"),
-        4 => ("Cosmetics", "Capes, wings and hats for your character", "Browse"),
-        5 => ("Themes", "Colour and shape for the whole launcher", "Import"),
-        6 => ("Screenshots", "What you have captured in game", "Open folder"),
-        _ => ("", "", ""),
-    }
-}
-
-fn page_rows(page: usize) -> Vec<(&'static str, &'static str)> {
-    match page {
-        1 => vec![
-            ("Advent Calendar", "Day 1 is live"),
-            ("Version 26.4", "What changed"),
-            ("Host your server", "Partner offer"),
-            ("Winter cosmetics", "New in store"),
-            ("Rimefell 0.2.0", "Release notes"),
-        ],
-        4 => vec![
-            ("Rimefell cape", "Owned"),
-            ("Winter wings", "Owned"),
-            ("Founder hat", "Not owned"),
-        ],
-        5 => vec![
-            ("Rimefell Night", "Active"),
-            ("Classic", "Installed"),
-        ],
-        6 => vec![("No screenshots yet", "They appear here after you take one in game")],
-        _ => vec![("Nothing here yet", "")],
-    }
 }
 
 /// The row height and where the first row starts, in design pixels, for every list page.

@@ -542,6 +542,12 @@ impl Launcher {
 
 impl ApplicationHandler for Launcher {
     fn resumed(&mut self, events: &ActiveEventLoop) {
+        // The launcher's own activity is resumed in place when the game activity finishes, so this
+        // is where a launch that succeeded clears: `action` sets `launching` and only `fail` ever
+        // cleared it, which left the pill reading STARTING and Play dead for the rest of the
+        // process every time the player came back from a game.
+        self.launching = false;
+        self.launch_pending_tick = false;
         self.configure_screen();
         if let Err(error) = self.open(events) {
             self.fail(error);

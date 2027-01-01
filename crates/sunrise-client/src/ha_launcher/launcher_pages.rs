@@ -6416,6 +6416,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     Act::Launch => self.action(events)?,
                     Act::HeroNext | Act::NewsAll => self.open_page(Page::Play),
                     Act::ServersAll => crate::ha_launcher::rimefell_ui::set_active(7),
+                    // Deliberate: signing out hands over to the real login sheet, which has
+                    // fields, errors and account choices the shell does not draw. That sheet puts
+                    // has_any_modal up, so the frame behind it is the legacy launcher; drawing a
+                    // shell login is a separate piece of work, not an oversight here.
                     Act::SignOut => {
                         self.login.sign_out();
                         self.refresh_wardrobe_account();
