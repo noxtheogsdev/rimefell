@@ -807,11 +807,12 @@ fn toggle(ui: &mut Ui, f: &Frame, right: f32, cy: f32, on: bool) {
 
 fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let (_, mods) = lists();
-    let enabled = mods.iter().filter(|m| m.on.unwrap_or(false)).count();
+    // No "enabled" count: the client's manifest records what it installed, not an on/off flag, so
+    // a count of enabled mods would be a number nothing measured.
     let subtitle = if mods.is_empty() {
         "Nothing installed yet".to_owned()
     } else {
-        format!("{} installed · {enabled} enabled", mods.len())
+        format!("{} installed", mods.len())
     };
     if let Some(rect) = page_head(ui, f, "Mods", &subtitle, "Browse mods") {
         hit(hits, rect, Act::PageAction);
@@ -838,7 +839,17 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             paint(d::TEXT), &row.name);
         text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.note);
-        toggle(ui, f, r[0] + r[2] - f.len(26.0), r[1] + r[3] / 2.0, row.on.unwrap_or(false));
+        // No switch: per-mod enable/disable needs the client to record the flag first, and a switch
+        // that cannot be turned off would be a control that lies. The row says what is installed.
+        if let Some(badge) = &row.badge {
+            let bw = f.wid(140.0);
+            let bx = r[0] + r[2] - f.wid(26.0) - bw;
+            let by = r[1] + (r[3] - f.len(34.0)) / 2.0;
+            ui.rounded(bx, by, bw, f.len(34.0), f.len(9.0), paint_a(d::TEXT, 0.10));
+            let blw = ui.measure(Face::Medium, f.len(14.0), badge);
+            text(ui, f, Face::Medium, f.len(14.0), bx + (bw - blw) / 2.0, by + f.len(22.0),
+                paint_a(d::TEXT, d::TEXT_DIM), badge);
+        }
         hit_capped(hits, r, Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }
     ui.set_clip(None);
