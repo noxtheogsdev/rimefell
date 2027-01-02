@@ -23,7 +23,7 @@ use crate::ha_launcher::rimefell_design::{self as d, SafeArea};
 use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, Act, View};
 
-// Re-rendered for the plate-aware layout: same renderer, one frame per page the report names.
+// Re-rendered for the Rimefell shell, which the launcher draws again (RIMEFELL_SHELL = true).
 // Rendered on the head the morning build comes from, with the shim answering the version.
 // A commit here is also what fires frames-render, now that the workflow watches app source.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -87,6 +87,12 @@ fn main() -> Result<()> {
                 launching: false,
                 servers: &servers,
                 status: None,
+                // The home screen's search field and profile chip: empty and unselected, which is
+                // the state a player opens the launcher in.
+                query: "",
+                searching: false,
+                profile: "Profile 1",
+                profile_index: 0,
             };
             rimefell_ui::set_active(page);
             rimefell_ui::set_pressed(pressed);
@@ -126,6 +132,10 @@ fn main() -> Result<()> {
                 launching: false,
                 servers: &many,
                 status: None,
+                query: "",
+                searching: false,
+                profile: "Profile 1",
+                profile_index: 0,
             };
             rimefell_ui::set_active(7);
             // Two rows down, in dp: the page clamps this to what the list can actually travel.
