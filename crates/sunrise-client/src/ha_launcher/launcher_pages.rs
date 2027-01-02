@@ -1291,6 +1291,61 @@ impl Launcher {
 /// The camera cutout's inset, in dp, for the shell to lay out inside. An associated function
 /// because it needs no launcher state. Zero off Android, and zero
 /// on a device that reports none, which is exactly how the design was drawn.
+/// One frame's layout, worked out once from the surface and read by the pages.
+///
+/// The pages each invented their own minimum sizes, and those minimums disagreed with each other and
+/// with the content box: a short surface got a card taller than the room it had and a tall one got a
+/// card capped at 280 dp with the button pinned to the bottom of the screen, which left a hole
+/// between them. Sizes are decided here and nowhere else, from the content box outwards, so a narrow
+/// surface narrows the boxes and a tall one gives the content the room it has.
+#[derive(Clone, Copy)]
+struct Layout {
+    /// The surface.
+    w: f32,
+    h: f32,
+    /// The rail down the left and the divider that ends it.
+    rail: f32,
+    /// The content box: where a page may draw, and how wide.
+    x: f32,
+    content_w: f32,
+    /// The gap between the content box and the edge, and between stacked things.
+    pad: f32,
+    gap: f32,
+    /// The card's band and the action row under it.
+    card_y: f32,
+    card_h: f32,
+    action_y: f32,
+    action_h: f32,
+}
+
+impl Layout {
+    fn new(w: f32, h: f32, rail: f32) -> Self {
+        let pad = 22.0_f32;
+        let x = rail + pad;
+        let content_w = (w - x - pad).max(160.0);
+        let action_h = 46.0_f32;
+        let gap = 12.0_f32;
+        let card_y = 66.0_f32;
+        // The action row sits at the bottom of the content box, and the card takes everything above
+        // it. A floor keeps both on a surface too short for the design, so nothing is negative.
+        let action_y = (h - pad - action_h).max(card_y + 132.0);
+        let card_h = (action_y - gap - card_y).max(132.0);
+        Self {
+            w,
+            h,
+            rail,
+            x,
+            content_w,
+            pad,
+            gap,
+            card_y,
+            card_h,
+            action_y,
+            action_h,
+        }
+    }
+}
+
 fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::SafeArea {
     #[cfg(target_os = "android")]
     {
@@ -1704,6 +1759,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         let content_x = sidebar_w + 22.0;
         let content_w = (w - content_x - 22.0).max(160.0);
         let compact = content_w < 430.0;
+        // One frame's sizes, from the surface and the content box. Pages that have not moved onto it
+        // yet read the same numbers they always did.
+        let layout = Layout::new(w, h, sidebar_w);
         let page = self.catalog.page;
         let slide_y = self.anim.page_slide;
 
@@ -1833,8 +1891,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     Action::CancelInstall,
                 );
             } else {
-                let card_y = 66.0 + slide_y;
-                let card_h = (h - 178.0).clamp(220.0, 280.0);
+                let card_y = layout.card_y + slide_y;
+                let card_h = layout.card_h;
                 ui.rounded(content_x, card_y, content_w, card_h, 20.0, my3_surface());
                 ui.border(content_x, card_y, content_w, card_h, 20.0, my3_border());
 
@@ -1884,7 +1942,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     ),
                 );
 
-                let btn_y = (h - 92.0).max(card_y + card_h + 12.0);
+                let btn_y = layout.action_y + slide_y;
                 let play_w = content_w.min(256.0);
                 let is_launching = self.launching;
                 if is_launching {
