@@ -443,8 +443,7 @@ pub enum Act {
     Launch,
     /// Cancel a launch that has been tapped but has not handed over to the game yet.
     CancelLaunch,
-    /// The round next button in the banner.
-    HeroNext,
+
     /// "All servers" in the panel's heading.
     ServersAll,
     /// Connect to a listed server, by row.
@@ -467,6 +466,11 @@ pub enum Act {
     HelpTopic(usize),
     /// A row picked in a chip's open list: which chip, which row.
     ChipPick(usize, usize),
+    /// The account tile at the foot of the rail.
+    Avatar,
+    /// The update modal's two buttons.
+    UpdateNow,
+    UpdateLater,
     /// The search field across the top of the home screen, and its clear button.
     SearchField,
     SearchClear,
@@ -563,6 +567,11 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
             draw_home(ui, &f, view, &mut hits)
         }
     }
+    // The update modal is the topmost thing on the screen when there is an update to announce.
+    if update_modal(ui, &f, &mut hits) {
+        return hits;
+    }
+
     // The held control's pressed state, drawn last so nothing covers it: a wash and an outline on
     // the control's own rectangle, so the press is visible on the frame the finger lands.
     if let Some(act) = pressed_control()
@@ -574,8 +583,10 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
         let radius = (r[3] * 0.5).min(f.len(12.0));
         // The press follows the screen it lands on: the home screen's violet, and the theme's own
         // accent everywhere else, never the old lime.
+        // On a solid violet button a violet wash is invisible, so the press is a lighter violet
+        // with the same hue. Elsewhere the theme's accent wash is enough.
         let (wash, line) = if view.active == 0 {
-            (paint_a(d::H2_VIOLET, 0.28), paint(d::H2_VIOLET))
+            (paint_a(d::H2_VIOLET_PRESS, 0.55), paint(d::H2_VIOLET_PRESS))
         } else {
             (paint_a(d::ACCENT, 0.22), paint(d::ACCENT))
         };
@@ -660,7 +671,7 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // The mark at the head of the rail.
     let mw = f.wid(34.0);
     let mx = f.x(d::H2_RAIL_X) + (f.wid(d::H2_RAIL_ICON) - mw) * 0.5;
-    let my = f.y(46.0);
+    let my = f.y(23.0);
     let ink = paint(d::H2_VIOLET);
     segment(ui, mx + mw * 0.5, my + f.len(4.0), mx + mw * 0.5, my + f.len(38.0), f.len(3.0), ink);
     for i in 0..4 {
@@ -706,7 +717,7 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
             ui.rounded(rect[0] + rect[2] - dot * 2.4, rect[1] + rect[3] - dot * 2.4, dot * 2.0, dot * 2.0,
                 dot, paint(d::H2_GREEN));
         }
-        hit(hits, rect, Act::Rail(8));
+        hit(hits, rect, Act::Avatar);
     }
 }
 
@@ -750,7 +761,9 @@ impl HomeData {
     fn read(view: &View<'_>) -> Self {
         let (instances, _mods) = lists();
         Self {
-            version: latest_version().unwrap_or_else(|| "—".to_string()),
+            // The launcher has no version of its own to report, and reading one out of a news
+            // headline would be a real value from an unrelated source. It says Unknown instead.
+            version: "Unknown".to_string(),
             profiles: instances
                 .iter()
                 .map(|r| (r.name.clone(), r.note.clone(), r.tint))
@@ -790,27 +803,10 @@ const HERO_SUB: [&str; 2] = [
     "for a better gaming experience.",
 ];
 
-/// The newest news item's version, when the feed names one. The launcher has no version of its own
-/// to report, so this reads the version out of the real headline rather than inventing a number.
-fn latest_version() -> Option<String> {
-    let items = news_items();
-    let title = items.first()?.0.clone();
-    let token = title
-        .split(|c: char| c.is_whitespace() || c == ':' || c == ',')
-        .find(|t| {
-            let mut parts = t.split('.');
-            let first = parts.next().unwrap_or("");
-            first.len() <= 2 && first.chars().all(|c| c.is_ascii_digit())
-                && parts.clone().count() >= 1
-                && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
-        })?;
-    Some(token.trim_matches(|c: char| !c.is_ascii_digit() && c != '.').to_string())
-}
-
 fn home_search(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let r = f.rect(d::H2_SEARCH[0], d::H2_SEARCH[1], d::H2_SEARCH[2], d::H2_SEARCH[3]);
     let rad = f.len(14.0);
-    ui.rounded(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.045));
+    ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_FIELD));
     // The focused state is the accent ring, and it is drawn only when the field really has the
     // keyboard: the launcher reports that, so the ring is never a decoration.
     if view.searching {
@@ -888,26 +884,25 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mu
     let pill_w = f.wid(120.0);
     let pill_h = f.len(38.0);
     let chip_w = f.wid(140.0);
-    // The render reads Online first, then the version chip.
-    let pill_x = r[0] + r[2] - f.wid(58.0) - chip_w - f.wid(14.0) - pill_w;
-    let pill_y = r[1] + f.len(24.0);
+    // Measured on the board, from the hero's own corner: Online first, then the version chip.
+    let pill_x = r[0] + f.wid(d::H2_HERO_ONLINE[0]);
+    let pill_y = r[1] + f.len(d::H2_HERO_ONLINE[1]);
     // The Online pill says Online only when something has reported a population; otherwise it is
     // not drawn at all, rather than claiming a state nothing confirmed.
     if view.online.is_some() {
-        ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
+        ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, paint(d::H2_FIELD));
         let dot = f.len(5.0);
         ui.rounded(pill_x + f.wid(18.0), pill_y + pill_h * 0.5 - dot, dot * 2.0, dot * 2.0, dot, paint(d::H2_GREEN));
         text(ui, f, Face::Regular, f.len(16.0), pill_x + f.wid(34.0), pill_y + pill_h * 0.5 + f.len(6.0),
             paint_a(d::TEXT, 0.8), "Online");
     }
 
-    let chip_x = r[0] + r[2] - f.wid(58.0) - chip_w;
-    ui.rounded(chip_x, pill_y, chip_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
+    let chip_x = r[0] + f.wid(d::H2_HERO_VERSION[0]);
+    ui.rounded(chip_x, pill_y, chip_w, pill_h, pill_h * 0.5, paint(d::H2_FIELD));
     text(ui, f, Face::Medium, f.len(16.0), chip_x + f.wid(20.0), pill_y + pill_h * 0.5 + f.len(6.0),
         paint_a(d::TEXT, 0.85), &data.version);
     chevron_down(ui, f, chip_x + chip_w - f.wid(30.0), pill_y + pill_h * 0.5 - f.len(7.0), paint_a(d::TEXT, 0.6));
     hit(hits, [chip_x, pill_y, chip_w, pill_h], Act::Chip(0));
-    let _ = view;
 }
 
 thread_local! {
@@ -937,6 +932,22 @@ thread_local! {
 
 fn chip_scroll() -> f32 {
     CHIP_SCROLL.with(|c| c.get())
+}
+
+thread_local! {
+    /// The version an update is ready for, when the launcher has one. The launcher has no update
+    /// check yet, so this stays empty and the modal never appears: the component is here for the
+    /// moment there is something real to say.
+    static UPDATE_READY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Tells the shell an update is ready for `version`, or clears it with `None`.
+pub fn set_update(version: Option<String>) {
+    UPDATE_READY.with(|u| *u.borrow_mut() = version);
+}
+
+fn update_ready() -> Option<String> {
+    UPDATE_READY.with(|u| u.borrow().clone())
 }
 
 /// Scrolls the open chip's list.
@@ -1062,7 +1073,7 @@ fn home_news(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
     // The newest real item: its picture if the feed has one, its headline, its summary and its date.
     let items = &data.news;
     let body_top = r[1] + f.len(66.0);
-    let thumb_w = f.wid(452.0);
+    let thumb_w = f.wid(406.0);
     let thumb_h = r[3] - f.len(66.0) - f.len(24.0);
     // The feed carries a headline and a summary, not a picture, so the panel draws a plain plate
     // where the thumbnail would be rather than passing another picture off as the article's.
@@ -1109,7 +1120,7 @@ fn home_profiles(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
             paint_a(d::TEXT, 0.5), "No profiles yet.");
         return;
     }
-    let row_h = f.len(74.0);
+    let row_h = f.len(111.0);
     for (i, (name, note, tint)) in data.profiles.iter().take(3).enumerate() {
         let cy = r[1] + f.len(84.0) + i as f32 * row_h;
         let mark = f.len(38.0);
@@ -1165,7 +1176,6 @@ fn chip_mark(ui: &mut Ui, f: &Frame, kind: usize, cx: f32, cy: f32, s: f32, colo
             }
         }
     }
-    let _ = f;
 }
 
 /// The search field's magnifier.
@@ -1180,94 +1190,6 @@ fn magnifier(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
         prev = next;
     }
     segment(ui, cx + r * 0.72, cy + r * 0.52, cx + s, cy + s, f.len(1.8), color);
-}
-
-fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    hero_sized(ui, f, view, hits, d::HERO_H);
-}
-
-/// The hero with the news shelf's height added, for the page with no news to show.
-fn hero_tall(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    hero_sized(ui, f, view, hits, d::DESIGN_H - d::HERO_Y - 40.0);
-}
-
-fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero_h: f32) {
-    let r = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, hero_h);
-    glass(ui, r, f.len(d::HERO_R), d::PANEL_TINT);
-    // The glow sits on the plate, not under it: drawn before the glass it was covered by the
-    // tint and the banner read near-black.
-    glow(ui, f);
-    ui.border(r[0], r[1], r[2], r[3], f.len(d::HERO_R), paint_a(d::TEXT, d::HAIRLINE));
-
-    // RIMEFELL <hexagon> CLIENT, fitted to the design's 613-px title box.
-    let a = "RIMEFELL";
-    let b = "CLIENT";
-    // Type is on the vertical scale and the box on the horizontal one, so at an aspect ratio away
-    // from 20:9 the wordmark would overflow: shrink the type until the group fits the box with its
-    // minimum gaps, rather than letting the gaps clamp and push CLIENT out past the hexagon.
-    let box_w = f.wid(1000.0);
-    let min_gap = f.wid(10.0);
-    let mut title_size = f.len(d::T_TITLE * TYPE_BOOST);
-    let mut hex = title_size * HEX_RATIO;
-    let mut wa = ui.measure(Face::SemiBold, title_size, a);
-    let mut wb = ui.measure(Face::SemiBold, title_size, b);
-    while wa + wb + hex + min_gap * 2.0 > box_w && title_size > f.len(24.0) {
-        title_size -= f.len(1.0).max(0.5);
-        hex = title_size * HEX_RATIO;
-        wa = ui.measure(Face::SemiBold, title_size, a);
-        wb = ui.measure(Face::SemiBold, title_size, b);
-    }
-    let gap = ((box_w - wa - wb - hex) / 2.0).max(min_gap);
-    let base = f.y(360.0);
-    let tx = f.x(240.0);
-    text(ui, f, Face::SemiBold, title_size, tx, base, paint(d::TEXT), a);
-    // `hexagon` is centre-anchored, so hand it the middle of the slot the gap maths reserved, and
-    // sit it on the cap's midline rather than a fixed offset.
-    hexagon(ui, f, tx + wa + gap + hex * 0.5, base - title_size * 0.36, hex, paint(d::ACCENT));
-    text(ui, f, Face::SemiBold, title_size, tx + wa + gap + hex + gap, base, paint(d::TEXT), b);
-
-    // The launch pill.
-    let pill = f.rect(240.0, 400.0, 340.0, 86.0);
-    ui.rounded(pill[0], pill[1], pill[2], pill[3], pill[3] / 2.0, paint_a(d::ACCENT, d::ACCENT_WASH));
-    ui.border(pill[0], pill[1], pill[2], pill[3], pill[3] / 2.0, paint(d::ACCENT));
-    let tri = f.len(11.0);
-    let tx0 = pill[0] + f.wid(28.0);
-    let ty0 = pill[1] + pill[3] / 2.0;
-    play_glyph(ui, tx0, ty0, tri, paint(d::ACCENT));
-    // What the pill can honestly promise. The client prepares the game on its own setup screen, not
-    // here, so there is no percentage to show: a number would be invented. STARTING covers the
-    // moment between the tap and the handover to the game, and while that can still be taken back
-    // the pill offers a Cancel that really cancels.
-    let launch = launch_view();
-    let (label, cancelable) = match launch {
-        LaunchView::Ready => ("LAUNCH GAME", false),
-        LaunchView::SetupRequired => ("SET UP REQUIRED", false),
-        LaunchView::Starting { cancelable } => ("STARTING…", cancelable),
-    };
-    text(ui, f, Face::Medium, f.len(d::T_PILL * TYPE_BOOST), tx0 + f.wid(26.0), ty0 + f.len(9.0), paint(d::ACCENT), label);
-    hit(hits, pill, Act::Launch);
-    if cancelable {
-        let cw = f.wid(120.0);
-        let ch = f.len(46.0);
-        let cx0 = pill[0] + pill[2] + f.wid(12.0);
-        let cy0 = pill[1] + (pill[3] - ch) / 2.0;
-        ui.border(cx0, cy0, cw, ch, ch / 2.0, paint_a(d::TEXT, d::TEXT_DIM));
-        let lw = ui.measure(Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), "CANCEL");
-        text(ui, f, Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), cx0 + (cw - lw) / 2.0, cy0 + ch / 2.0 + f.len(6.0),
-            paint_a(d::TEXT, d::TEXT_DIM), "CANCEL");
-        hit(hits, [cx0, cy0, cw, ch], Act::CancelLaunch);
-    }
-
-    text(ui, f, Face::Regular, f.len(d::T_BODY * TYPE_BOOST), f.x(240.0), f.y(540.0),
-        paint_a(d::TEXT, d::TEXT_DIM), "1.21.9  ·  Fabric 0.17.2  ·  4 GB allocated");
-
-    // The round next button, bottom right of the banner.
-    let cx = r[0] + r[2] - f.wid(49.0);
-    let cy = r[1] + r[3] - f.len(47.0);
-    let rad = f.len(27.0);
-    ui.rounded(cx - rad, cy - rad, rad * 2.0, rad * 2.0, rad, rgb(0xF7F9FC));
-    chevron_right(ui, f, cx - f.len(4.0), cy - f.len(8.0), rgb(0x0B0F16));
-    hit(hits, [cx - rad, cy - rad, rad * 2.0, rad * 2.0], Act::HeroNext);
 }
 
 fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
@@ -2161,4 +2083,51 @@ fn star(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
         segment(ui, prev.0, prev.1, next.0, next.1, f.len(1.8), color);
         prev = next;
     }
+}
+
+/// The approved update modal: a dimmed page, one panel, the kicker, the title, the body and two
+/// buttons. It is drawn only when the launcher reports a real update, and returns whether it drew.
+fn update_modal(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) -> bool {
+    let Some(version) = update_ready() else {
+        return false;
+    };
+    let safe = SCREEN.with(|s| s.get());
+    ui.fill(safe[0], safe[1], safe[2], safe[3], paint_a(d::H2_PAGE, 0.86));
+
+    let w = f.wid(640.0);
+    let h = f.len(300.0);
+    let cx = f.x(d::DESIGN_W * 0.5) - w * 0.5;
+    let cy = f.y(d::DESIGN_H * 0.5) - h * 0.5;
+    ui.rounded(cx, cy, w, h, f.len(22.0), paint(d::H2_PANEL));
+    ui.border(cx, cy, w, h, f.len(22.0), paint_a(d::TEXT, 0.10));
+
+    bolt(ui, f, cx + f.wid(40.0), cy + f.len(48.0), f.len(7.0), paint(d::H2_VIOLET));
+    text(ui, f, Face::Medium, f.len(12.0), cx + f.wid(58.0), cy + f.len(52.0),
+        paint(d::H2_VIOLET), "UPDATE READY");
+    let title = format!("Minecraft {version} is ready");
+    let fitted = ui.fit_text(Face::SemiBold, f.len(26.0), &title, w - f.wid(80.0));
+    text(ui, f, Face::SemiBold, f.len(26.0), cx + f.wid(40.0), cy + f.len(100.0), paint(d::TEXT), &fitted);
+    let body = "Close the game to install the update, then launch again. Your profiles and mods stay as they are.";
+    let mut y = cy + f.len(140.0);
+    for line in wrap_lines(ui, Face::Regular, f.len(16.0), body, w - f.wid(80.0)).iter().take(3) {
+        text(ui, f, Face::Regular, f.len(16.0), cx + f.wid(40.0), y, paint_a(d::TEXT, 0.65), line);
+        y += f.len(24.0);
+    }
+
+    let bh = f.len(44.0);
+    let bw = f.wid(150.0);
+    let by = cy + h - f.len(30.0) - bh;
+    let later = [cx + w - f.wid(40.0) - bw * 2.0 - f.wid(12.0), by, bw, bh];
+    let now = [cx + w - f.wid(40.0) - bw, by, bw, bh];
+    ui.rounded(later[0], later[1], later[2], later[3], f.len(10.0), paint_a(d::TEXT, 0.06));
+    let ll = ui.measure(Face::Medium, f.len(16.0), "Not now");
+    text(ui, f, Face::Medium, f.len(16.0), later[0] + (bw - ll) * 0.5, by + bh * 0.5 + f.len(6.0),
+        paint_a(d::TEXT, 0.8), "Not now");
+    hit(hits, later, Act::UpdateLater);
+    ui.rounded(now[0], now[1], now[2], now[3], f.len(10.0), paint(d::H2_VIOLET));
+    let nl = ui.measure(Face::Medium, f.len(16.0), "Update");
+    text(ui, f, Face::Medium, f.len(16.0), now[0] + (bw - nl) * 0.5, by + bh * 0.5 + f.len(6.0),
+        paint(d::TEXT), "Update");
+    hit(hits, now, Act::UpdateNow);
+    true
 }

@@ -6070,6 +6070,22 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         }
     }
 
+    /// Switches the active profile: the same steps the launcher's own chooser takes, in one place so
+    /// the home screen's pills and its profile chip cannot drift from it.
+    fn choose_profile(&mut self, profile: u32) -> Result<()> {
+        std::fs::create_dir_all(if profile == 0 {
+            self.home.clone()
+        } else {
+            self.home.join("profiles").join(format!("profile-{profile}"))
+        })?;
+        self.catalog.config.profile = profile;
+        self.catalog.config.save(&self.home)?;
+        self.catalog.refresh(&self.home);
+        crate::ha_launcher::display::migrate_preferences(&self.catalog.config, &self.home);
+        self.configure_screen();
+        Ok(())
+    }
+
     pub(super) fn activate(&mut self, events: &ActiveEventLoop) -> Result<()> {
         let (Some(r), Some(gui)) = (&self.renderer, &self.gui) else {
             return Ok(());
@@ -6825,7 +6841,6 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.launch_pending_tick = false;
                         self.catalog.status = "Launch cancelled before the game started.".into();
                     }
-                    Act::HeroNext => self.open_page(Page::Play),
                     // News opens the launcher's own news sheet, drawn over the shell.
                     Act::News(_) | Act::NewsAll => {
                         self.news = Some(News {
@@ -6863,6 +6878,22 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.refresh_wardrobe_account();
                     }
                     Act::SettingsCard(_) => self.open_page(Page::Settings),
+                    // The account tile at the foot of the rail opens the profile page.
+                    Act::Avatar => {
+                        crate::ha_launcher::rimefell_ui::set_active(8);
+                        if let Some(page) = RIMEFELL_RAIL_PAGES.get(8).copied().flatten() {
+                            self.open_page(page);
+                        }
+                    }
+                    // The update modal: installing hands over to the game's own updater, which is
+                    // not wired here yet, so both buttons close it and say what happened.
+                    Act::UpdateNow => {
+                        crate::ha_launcher::rimefell_ui::set_update(None);
+                        self.catalog.status =
+                            "Installing an update is not wired yet; the launcher has no update check."
+                                .to_string();
+                    }
+                    Act::UpdateLater => crate::ha_launcher::rimefell_ui::set_update(None),
                     // Tapping the home screen's search field gives it the keyboard: the launcher's
                     // editor owns the text, and the shell draws what it holds.
                     Act::SearchField => {
@@ -6878,13 +6909,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     Act::ChipPick(chip, row) => {
                         crate::ha_launcher::rimefell_ui::toggle_chip(chip);
                         if chip == 1 {
-                            self.action(Some(Action::ChooseProfile(row as u32)))?;
+                            self.choose_profile(row as u32)?;
                         }
                     }
                     // A profile's Play pill starts that profile: it is chosen the way the launcher
                     // chooses one, and then Play runs it.
                     Act::ProfilePlay(index) => {
-                        self.action(Some(Action::ChooseProfile(index as u32)))?;
+                        self.choose_profile(index as u32)?;
                         self.action(events)?;
                     }
                     Act::Row(index) => {

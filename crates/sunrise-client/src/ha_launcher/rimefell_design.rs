@@ -23,7 +23,7 @@ pub const DESIGN_H: f32 = 1080.;
 /// their x positions and widths are re-expressed here at the ratio between the two widths.
 /// The rail ends before the content box starts: the approved screen puts search, hero, chips and
 /// panels at x = 174, so a rail as wide as the old 187 had them intruding into it.
-pub const RAIL_W: f32 = 120.;
+pub const RAIL_W: f32 = 137.;
 pub const TOP_H: f32 = 88.;
 pub const LEFT: f32 = 168.;
 pub const RIGHT: f32 = 1888.;
@@ -157,11 +157,19 @@ pub const H2_AVATAR_Y: f32 = 1009.;
 pub const H2_AVATAR_H: f32 = 48.;
 /// The hero's own type and button, measured on the same board.
 pub const H2_HERO_PAD: f32 = 50.;
-pub const H2_HERO_PLAY: [f32; 4] = [48., 314., 234., 64.];
+pub const H2_HERO_PLAY: [f32; 4] = [48., 314., 236., 66.];
+/// The hero's Online pill and version chip, as x, y from the hero's own corner.
+pub const H2_HERO_ONLINE: [f32; 2] = [1561., 15.];
+pub const H2_HERO_VERSION: [f32; 2] = [1651., 15.];
 /// The home screen's own violet. The rest of the launcher follows the player's theme colour; this
 /// screen is the approved board and its button face is this violet.
 pub const H2_VIOLET: u32 = color::hex(0x592AC8, 255);
-pub const H2_VIOLET_DIM: u32 = color::hex(0x2A1857, 255);
+pub const H2_VIOLET_DIM: u32 = color::hex(0x4A239F, 255);
+/// The primary button's pressed face: the same violet, a step lighter, so the press is visible on a
+/// solid violet button instead of repainting it the colour it already is.
+pub const H2_VIOLET_PRESS: u32 = color::hex(0x7440E0, 255);
+/// The search field's own fill on the board.
+pub const H2_FIELD: u32 = color::hex(0x0E0D1E, 255);
 pub const H2_PANEL: u32 = color::hex(0x181827, 255);
 pub const H2_PAGE: u32 = color::hex(0x0A0A0C, 255);
 pub const H2_GREEN: u32 = color::hex(0x31D16F, 255);
