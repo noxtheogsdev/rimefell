@@ -695,6 +695,16 @@ fn feather(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, ink: u32) {
     }
     // The shaft, a little past both ends of the blade.
     segment(ui, cx - s * 0.7, cy + s * 0.7, cx + s * 0.62, cy - s * 0.62, f.len(2.2), ink);
+    // Three barbed interruptions along the lower-left edge, cut in the rail's own colour: they are
+    // what makes the board's mark a feather rather than a leaf.
+    let cut = paint(d::RAIL);
+    for i in 0..3 {
+        let t = 0.28 + i as f32 * 0.2;
+        let x = cx - s * 0.55 + t * s * 1.1;
+        let y = cy + s * 0.55 - t * s * 1.1;
+        let w = (std::f32::consts::PI * t).sin() * s * 0.46;
+        segment(ui, x - w * 0.95, y + w * 0.1, x - w * 0.35, y + w * 0.72, f.len(2.2), cut);
+    }
 }
 
 fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
@@ -2182,13 +2192,15 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
                 ui.rounded(x + side * 0.46, ry, side * 0.36, side * 0.18, f.len(2.0), bg);
             }
         }
-        // A solid play triangle, the second mark in the render's rail.
+        // A solid play triangle, the second mark in the render's rail. Drawn from thin columns
+        // whose heights follow the slope continuously, so the edge is straight instead of stepped.
         Glyph::Instances => {
-            let cols = 12;
+            let cols = 48;
+            let step = s * 1.15 / cols as f32;
             for i in 0..cols {
-                let f = i as f32 / (cols as f32 - 1.0);
-                let hh = s * 1.15 * (1.0 - f * 0.92);
-                ui.fill(cx - s * 0.55 + f * s * 1.1, cy - hh * 0.5, s * 0.11, hh, color);
+                let k = i as f32 / (cols as f32 - 1.0);
+                let hh = s * 1.2 * (1.0 - k);
+                ui.fill(cx - s * 0.6 + i as f32 * step, cy - hh * 0.5, step + 0.6, hh.max(0.8), color);
             }
         }
         // The render's fourth mark is a gear drawn as an outline, so this one stays an outline: a
