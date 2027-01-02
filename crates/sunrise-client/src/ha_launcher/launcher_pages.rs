@@ -1763,6 +1763,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     custom.to_owned()
                 }
             };
+            // The launcher's saved UI scale, read every frame so a change in settings applies at once.
+            rimefell_ui::set_ui_scale(self.catalog.config.ui_scale_percent);
             let view = rimefell_ui::View {
                 active: rimefell_ui::active(),
                 account: &account,

@@ -233,6 +233,10 @@ thread_local! {
     static PRESSED: std::cell::RefCell<Option<Act>> = const { std::cell::RefCell::new(None) };
     /// How far the press has faded in, 0 to 1, so press and release animate instead of switching.
     static PRESS_ANIM: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// The launcher's own UI scale, as a multiplier. The setting existed and did nothing here: the
+    /// frame was always the surface divided by the design size, so changing the scale only moved the
+    /// old layer's pages.
+    static UI_SCALE: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
     /// The last pressed control's rectangle, kept so the fade-out has something to draw on.
     static PRESS_LAST: std::cell::RefCell<Option<([f32; 4], f32)>> = const { std::cell::RefCell::new(None) };
 }
@@ -365,7 +369,10 @@ impl Frame {
         // two axes independently (sx = cw/2400, sy = ch/1080) kept landscape phones full but
         // squeezed every width while keeping type at full height on anything far from 20:9, and
         // on a portrait surface it made the text enormous and the boxes paper thin.
-        let s = (cw / d::DESIGN_W).min(ch / d::DESIGN_H).max(0.02);
+        // The saved UI scale multiplies the letterboxed scale, so the whole frame grows or shrinks
+        // inside the surface and stays centred. Hit rectangles come from this same frame, so what is
+        // drawn and what is tappable stay aligned.
+        let s = ((cw / d::DESIGN_W).min(ch / d::DESIGN_H) * ui_scale()).max(0.02);
         let ox = cx + (cw - d::DESIGN_W * s) * 0.5;
         let oy = cy + (ch - d::DESIGN_H * s) * 0.5;
         Self { s, ox, oy, density: density.max(0.5) }
@@ -533,6 +540,16 @@ thread_local! {
     /// Which rail item the shell is showing. The shell owns its own navigation: its rail is the
     /// only one drawn, so the page it shows cannot come from anywhere else.
     static ACTIVE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Sets the launcher's UI scale from its saved percentage, clamped to what stays usable on a phone.
+pub fn set_ui_scale(percent: u32) {
+    let clamped = percent.clamp(75, 150) as f32 / 100.0;
+    UI_SCALE.with(|s| s.set(clamped));
+}
+
+fn ui_scale() -> f32 {
+    UI_SCALE.with(|s| s.get())
 }
 
 /// The rail item the shell is showing.
