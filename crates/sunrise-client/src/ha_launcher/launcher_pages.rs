@@ -2633,8 +2633,12 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             let height = bottom - top;
             let thumb = (height * height / (height + maximum)).max(20.0).min(height);
             let y = top + (height - thumb) * (scroll / maximum).clamp(0.0, 1.0);
-            ui.rounded(w - 10.0, top, 4.0, height, 2.0, my3_border());
-            ui.rounded(w - 10.0, y, 4.0, thumb, 2.0, my3_muted());
+            // The list's scrollbar, in the shell's greys: it sits on top of the new screen and the
+            // old theme's border colour showed as a lighter line against it.
+            let track = crate::ha_launcher::client::hud::rgba(255, 255, 255, 18);
+            let grip = crate::ha_launcher::client::hud::rgba(255, 255, 255, 90);
+            ui.rounded(w - 10.0, top, 4.0, height, 2.0, track);
+            ui.rounded(w - 10.0, y, 4.0, thumb, 2.0, grip);
         }
         if self.catalog.fm_modal.is_some() {
             self.draw_fm_modal(ui, w, h, ime_top_dp);
