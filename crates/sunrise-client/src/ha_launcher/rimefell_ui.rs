@@ -804,23 +804,23 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let clip = f.rect(d::PANEL_X + 1.0, d::PANEL_Y + 120.0, d::PANEL_W - 2.0, d::PANEL_H - 130.0);
     ui.set_clip(Some(clip));
     for (i, row) in view.servers.iter().take(6).enumerate() {
-        let cy = f.y(d::PANEL_Y + 120.0 + 42.0) + i as f32 * f.len(82.0);
+        let cy = f.y(d::PANEL_Y + 120.0 + 40.0) + i as f32 * f.len(76.0);
         let icon = f.len(26.0);
         server_icon(ui, row.logo, f.x(d::PANEL_X + 44.0), cy - f.len(2.0), icon);
         let ink = if row.up { paint(d::TEXT) } else { paint_a(d::TEXT, d::TEXT_DIM) };
-        text(ui, f, Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), f.x(d::PANEL_X + 96.0), cy - f.len(1.0), ink, &row.name);
-        text(ui, f, Face::Regular, f.len(d::T_TINY * TYPE_BOOST), f.x(d::PANEL_X + 96.0), cy + f.len(18.0),
+        text(ui, f, Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), f.x(d::PANEL_X + 96.0), cy + f.len(2.0), ink, &row.name);
+        text(ui, f, Face::Regular, f.len(d::T_TINY * TYPE_BOOST), f.x(d::PANEL_X + 96.0), cy + f.len(28.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
         let count = row.count();
         let cw = ui.measure(Face::Regular, f.len(d::T_TINY * TYPE_BOOST), &count);
-        text(ui, f, Face::Regular, f.len(d::T_TINY * TYPE_BOOST), f.x(d::PANEL_X + 404.0) - cw, cy + f.len(6.0),
+        text(ui, f, Face::Regular, f.len(d::T_TINY * TYPE_BOOST), f.x(d::PANEL_X + 470.0) - cw, cy + f.len(10.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
 
         // Connect copies the server's address to the clipboard, so he can paste it into Minecraft.
         // The launcher cannot join a server itself; copying the address is what the button can
         // honestly do, and it is useful.
-        let pw = f.wid(100.0);
-        let ph = f.len(36.0);
+        let pw = f.wid(150.0);
+        let ph = f.len(60.0);
         let px = f.x(d::RIGHT) - f.wid(30.0) - pw;
         let py = cy - ph / 2.0;
         ui.border(px, py, pw, ph, f.len(9.0), paint(d::CONNECT));
@@ -830,7 +830,7 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
             paint(d::CONNECT), label);
         // The panel's rows are 54 design px apart, so the tap floor is the pitch: any taller and
         // the row below would take the tap.
-        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(82.0));
+        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(76.0));
     }
     ui.set_clip(None);
 }
@@ -1153,11 +1153,11 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
         let count = row.count();
         let cw = ui.measure(Face::Regular, f.len(30.4), &count);
-        text(ui, f, Face::Regular, f.len(30.4), r[0] + r[2] - f.len(180.0) - cw, r[1] + f.len(45.0),
+        text(ui, f, Face::Regular, f.len(30.4), r[0] + r[2] - f.len(320.0) - cw, r[1] + f.len(58.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
         // Connect copies the address: see the panel above.
-        let pw = f.wid(120.0);
-        let ph = f.len(38.0);
+        let pw = f.wid(190.0);
+        let ph = f.len(72.0);
         let px = r[0] + r[2] - f.wid(30.0) - pw;
         let py = r[1] + (r[3] - ph) / 2.0;
         ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
