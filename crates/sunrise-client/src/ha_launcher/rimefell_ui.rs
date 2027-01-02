@@ -414,11 +414,14 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(w: f32, h: f32, _safe: d::SafeArea, density: f32) -> Self {
-        // The frame is the whole surface, letterboxed inside it: a 16:9 design on a 20:9 phone
-        // fills the height and bars the two sides. It used to be built inside the safe area, which
-        // subtracted a status bar and a gesture bar as well and shrank the frame on all four sides.
-        let (cx, cy, cw, ch) = (0.0, 0.0, w, h);
+    fn new(w: f32, h: f32, safe: d::SafeArea, density: f32) -> Self {
+        // The frame is what the safe area leaves, letterboxed inside it: a 16:9 design on a 20:9
+        // phone fills the height and bars the two sides. The system's own bars are taken off first,
+        // so nothing the shell draws runs under the status bar or the gesture bar, and the design's
+        // letterbox stays centred in what remains.
+        let (cx, cy) = (safe.left, safe.top);
+        let cw = (w - safe.left - safe.right).max(1.0);
+        let ch = (h - safe.top - safe.bottom).max(1.0);
         // One uniform scale, letterboxed and centred in what the safe area leaves. Stretching the
         // two axes independently (sx = cw/2400, sy = ch/1080) kept landscape phones full but
         // squeezed every width while keeping type at full height on anything far from 20:9, and
@@ -621,6 +624,14 @@ pub fn set_active(index: usize) {
     if index < RAIL.len() {
         ACTIVE.with(|a| a.set(index));
     }
+}
+
+/// The shell's frame for a surface, for the client's overlays: the same safe area, letterbox and UI
+/// scale the shell itself draws in, as `[x, y, width, height]` in dp. An overlay that centres on the
+/// raw surface sits outside the frame the screen behind it was built in.
+pub fn frame_bounds(w: f32, h: f32, safe: d::SafeArea, density: f32) -> [f32; 4] {
+    let f = Frame::new(w, h, safe, density);
+    [f.ox, f.oy, d::DESIGN_W * f.s, d::DESIGN_H * f.s]
 }
 
 /// Draws the whole launcher: the rail, the top bar, and `active`'s page. Returns every control it
