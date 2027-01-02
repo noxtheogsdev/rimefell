@@ -15,7 +15,7 @@ on:
   # other workflow on this branch fires. Reverted as soon as the frames are in hand.
   push:
     branches: [rimefell-port]
-    paths: ['.frames-trigger']
+    paths: ['frames-trigger.txt']
 permissions:
   contents: write
 concurrency:
