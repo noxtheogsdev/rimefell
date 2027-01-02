@@ -99,8 +99,10 @@ fn build_shell_snapshot(
         ids.dedup();
         const TINTS: [u32; 4] = [0x3DDC84, 0x3FA9F5, 0xF5A623, 0xE05B5B];
         for (n, id) in ids.into_iter().enumerate() {
+            // to_path_buf, not clone: `home` is a &Path here, and cloning a reference gives another
+            // reference, which does not match the PathBuf the other arm builds.
             let home = if id == 0 {
-                home.clone()
+                home.to_path_buf()
             } else {
                 home.join("profiles").join(format!("profile-{id}"))
             };
