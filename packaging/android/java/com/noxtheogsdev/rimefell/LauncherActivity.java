@@ -145,21 +145,37 @@ public final class LauncherActivity extends Activity {
         setContentView(new RestartView(this,
                 message != null && !message.isEmpty() ? message : "Starting Rimefell again…",
                 restartLook(this)));
+        applyEdgeToEdge();
+    }
+
+    /**
+     * The window runs to every edge of the display, and the launcher draws over all of it.
+     *
+     * Three separate things make that true, and each one alone leaves a bar somewhere:
+     * setDecorFitsSystemWindows(false) stops the framework fitting the window inside the system
+     * bars; hiding systemBars and displayCutout takes the bars off the screen; and the cutout mode
+     * is what lets the window exist in the cutout's own column. With SHORT_EDGES in landscape the
+     * window may enter the cutout on the short edges only, which is the agdk game recipe's reason
+     * for ALWAYS: a game surface covers the whole display, and the UI keeps its own margins inside
+     * it, so the window should never be pushed out of any part of the screen.
+     *
+     * Called from onCreate and again from onResume: the bars come back whenever the activity is
+     * brought forward, and the flags have to be put back or the first frame after a return is
+     * letterboxed again.
+     */
+    private void applyEdgeToEdge() {
         View decor = getWindow().getDecorView();
-        // In landscape the cutout sits on a vertical edge. Without this the window is letterboxed
-        // out of the cutout's column, which is one more way the surface ends up narrower than the
-        // display. Short edges lets the window run into it, and the UI keeps its own margins.
         if (Build.VERSION.SDK_INT >= 28) {
             WindowManager.LayoutParams attrs = getWindow().getAttributes();
             attrs.layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
             getWindow().setAttributes(attrs);
         }
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             WindowInsetsController bars = decor.getWindowInsetsController();
             if (bars != null) {
-                bars.hide(WindowInsets.Type.systemBars());
+                bars.hide(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 bars.setSystemBarsBehavior(
                         WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             }
@@ -170,6 +186,13 @@ public final class LauncherActivity extends Activity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Back from the game, from the recents or from a permission dialog: the bars are back too.
+        applyEdgeToEdge();
     }
 
     /**
@@ -412,4 +435,5 @@ public final class LauncherActivity extends Activity {
         return name.endsWith(".part") ? name + "_" : name;
     }
 }
+
 
