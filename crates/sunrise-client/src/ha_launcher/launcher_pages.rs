@@ -2643,43 +2643,36 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.draw_diagnostics_summary_modal(ui, w, h);
         }
         if self.setup_destination_open {
+            // Drawn in the shell's own palette rather than the client's old theme: this dialog is
+            // the first thing a new player sees on top of the new screen, and the old one's surface
+            // colour and outlined buttons read as a different app sitting on top.
+            use crate::ha_launcher::rimefell_design as shell;
+            let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 150);
+            let faint = crate::ha_launcher::client::hud::rgba(255, 255, 255, 110);
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
-            ui.fill(
-                0.0,
-                0.0,
-                w,
-                h,
-                crate::ha_launcher::client::hud::rgba(0, 0, 0, 180),
-            );
-            let width = (w - 32.0).min(440.0);
+            ui.fill(0.0, 0.0, w, h, crate::ha_launcher::client::hud::rgba(0, 0, 0, 190));
+            let width = (w - 32.0).min(460.0);
+            let height = 200.0;
             let x = (w - width) * 0.5;
-            let y = (h - 176.0) * 0.5;
-            ui.rounded(x, y, width, 176.0, 20.0, my3_surface());
-            ui.border(x, y, width, 176.0, 20.0, my3_border());
-            ui.text(
-                Face::SemiBold,
-                20.0,
-                x + 22.0,
-                y + 21.0,
-                my3_text(),
-                "Set up Rimefell",
-            );
+            let y = (h - height) * 0.5;
+            ui.rounded(x, y, width, height, 18.0, shell::H2_PANEL);
+            ui.text(Face::SemiBold, 19.0, x + 22.0, y + 34.0, shell::TEXT, "Set up Rimefell");
             ui.text(
                 Face::Regular,
                 14.0,
                 x + 22.0,
-                y + 56.0,
-                my3_muted(),
+                y + 62.0,
+                dim,
                 "What should open after setup?",
             );
             ui.text(
                 Face::Regular,
                 13.0,
                 x + 22.0,
-                y + 81.0,
-                my3_muted(),
+                y + 86.0,
+                faint,
                 "Change this later in Settings > Launcher.",
             );
             let bw = (width - 64.0) / 3.0;
@@ -2699,14 +2692,25 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             .into_iter()
             .enumerate()
             {
-                button(
-                    ui,
-                    &mut self.targets,
-                    [x + 22.0 + index as f32 * (bw + 10.0), y + 112.0, bw, 42.0],
+                let bx = x + 22.0 + index as f32 * (bw + 10.0);
+                let by = y + 122.0;
+                let bh = 44.0;
+                let (face, ink) = if primary {
+                    (shell::H2_VIOLET, shell::TEXT)
+                } else {
+                    (shell::H2_FIELD, dim)
+                };
+                ui.rounded(bx, by, bw, bh, 12.0, face);
+                let tw = ui.measure(Face::SemiBold, 15.0, label);
+                ui.text(
+                    Face::SemiBold,
+                    15.0,
+                    bx + (bw - tw) * 0.5,
+                    by + bh * 0.5 + 5.0,
+                    ink,
                     label,
-                    action,
-                    primary,
                 );
+                self.targets.push(([bx, by, bw, bh], action));
             }
         }
         if self.news.is_some() {
