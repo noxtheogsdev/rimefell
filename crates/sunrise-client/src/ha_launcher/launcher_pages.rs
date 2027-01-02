@@ -1584,6 +1584,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 launching: self.launching,
                 servers: &servers,
                 status: (!self.catalog.status.is_empty()).then_some(self.catalog.status.as_str()),
+                query: &self.catalog.query,
+                searching: self.catalog.editing == Some("search"),
             };
             let safe = Self::rimefell_safe_area(ui.density);
             // The shell's lists are the client's own: its profiles are the instances, and the mods
@@ -6853,17 +6855,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     // The home screen's search field opens the page that has the launcher's own
                     // search on it.
                     Act::SearchField => self.open_page(Page::Mods),
-                    // The three chips: the version has no screen, the profile chip opens the
-                    // instances, the memory chip opens settings where memory would live.
-                    Act::Chip(index) => match index {
-                        0 => {
-                            self.catalog.status =
-                                "The version comes from the news feed. There is no version screen yet."
-                                    .to_string();
-                        }
-                        1 => self.open_page(Page::Installed),
-                        _ => self.open_page(Page::Settings),
-                    },
+                    // A chip opens its own list, under itself, the way the board draws it.
+                    Act::Chip(index) => crate::ha_launcher::rimefell_ui::toggle_chip(index),
                     // A profile's Play pill: switching which profile starts is not wired here, and
                     // saying so is better than starting the wrong one.
                     Act::ProfilePlay(_) => {

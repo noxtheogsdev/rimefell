@@ -72,6 +72,10 @@ pub struct View<'a> {
     pub servers: &'a [ServerRow],
     /// The launcher's last message: an honest answer when a control is not wired yet.
     pub status: Option<&'a str>,
+    /// What is typed into the home screen's search field, and whether the field has the keyboard.
+    /// The field draws its filled state from this rather than from a sample string.
+    pub query: &'a str,
+    pub searching: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -719,7 +723,7 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
 fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // The approved home screen: search, hero, three chips and Play, then the news and profiles
     // panels. Every block is placed from the frozen board's own coordinates.
-    home_search(ui, f, hits);
+    home_search(ui, f, view, hits);
     home_hero(ui, f, view, hits);
     home_chips(ui, f, hits);
     home_news(ui, f, hits);
@@ -750,14 +754,34 @@ fn latest_version() -> Option<String> {
     Some(token.trim_matches(|c: char| !c.is_ascii_digit() && c != '.').to_string())
 }
 
-fn home_search(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+fn home_search(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let r = f.rect(d::H2_SEARCH[0], d::H2_SEARCH[1], d::H2_SEARCH[2], d::H2_SEARCH[3]);
     let rad = f.len(d::H2_SEARCH[3] * 0.5);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
-    ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
+    // The focused state is the accent ring, and it is drawn only when the field really has the
+    // keyboard: the launcher reports that, so the ring is never a decoration.
+    if view.searching {
+        ui.border(r[0], r[1], r[2], r[3], rad, paint(d::H2_VIOLET));
+    } else {
+        ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
+    }
     magnifier(ui, f, r[0] + f.wid(36.0), r[1] + r[3] * 0.5, f.len(13.0), paint_a(d::TEXT, 0.5));
-    text(ui, f, Face::Regular, f.len(19.0), r[0] + f.wid(66.0), r[1] + r[3] * 0.5 + f.len(7.0),
-        paint_a(d::TEXT, 0.45), "Search for profiles, mods, or servers...");
+    let typed = view.query.trim();
+    let base = r[1] + r[3] * 0.5 + f.len(7.0);
+    if typed.is_empty() {
+        text(ui, f, Face::Regular, f.len(19.0), r[0] + f.wid(66.0), base,
+            paint_a(d::TEXT, 0.45), "Search for profiles, mods, or servers...");
+    } else {
+        let fitted = ui.fit_text(Face::Regular, f.len(19.0), typed, r[2] - f.wid(130.0));
+        text(ui, f, Face::Regular, f.len(19.0), r[0] + f.wid(66.0), base, paint(d::TEXT), &fitted);
+        // The clear button, only while there is something to clear.
+        let cx = r[0] + r[2] - f.wid(40.0);
+        let cy = r[1] + r[3] * 0.5;
+        let cr = f.len(11.0);
+        ui.rounded(cx - cr, cy - cr, cr * 2.0, cr * 2.0, cr, paint_a(d::TEXT, 0.10));
+        segment(ui, cx - cr * 0.4, cy - cr * 0.4, cx + cr * 0.4, cy + cr * 0.4, f.len(1.8), paint_a(d::TEXT, 0.75));
+        segment(ui, cx - cr * 0.4, cy + cr * 0.4, cx + cr * 0.4, cy - cr * 0.4, f.len(1.8), paint_a(d::TEXT, 0.75));
+    }
     hit(hits, r, Act::SearchField);
 }
 
@@ -786,7 +810,8 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // The hero's own Play button.
     let bw = f.wid(278.0);
     let bh = f.len(75.0);
-    let by = r[1] + r[3] - f.len(52.0) - bh;
+    // The board puts the button 17 px above the block's floor.
+    let by = r[1] + r[3] - f.len(17.0) - bh;
     ui.rounded(tx, by, bw, bh, f.len(14.0), paint(d::H2_VIOLET));
     play_glyph(ui, tx + f.wid(30.0), by + bh * 0.5, f.len(11.0), paint(d::TEXT));
     text(ui, f, Face::Medium, f.len(24.0), tx + f.wid(54.0), by + bh * 0.5 + f.len(8.0),
@@ -814,6 +839,25 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let _ = view;
 }
 
+thread_local! {
+    /// Which chip on the home screen has its list open, if any.
+    static OPEN_CHIP: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Opens a chip's list, or closes it when it is already the open one.
+pub fn toggle_chip(index: usize) {
+    OPEN_CHIP.with(|c| c.set(if c.get() == Some(index) { None } else { Some(index) }));
+}
+
+/// Closes whatever list is open.
+pub fn close_chip() {
+    OPEN_CHIP.with(|c| c.set(None));
+}
+
+fn open_chip() -> Option<usize> {
+    OPEN_CHIP.with(|c| c.get())
+}
+
 fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let (inst_name, _note, _mods) = {
         let (instances, mods) = lists();
@@ -826,6 +870,11 @@ fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let version = latest_version().unwrap_or_else(|| "—".to_string());
     // The RAM figure the board shows has no source in the launcher: nothing here allocates memory, so
     // the chip says so instead of printing a number that is not true.
+    let has_profile = !inst_name.is_empty();
+    let profiles: Vec<String> = {
+        let (instances, _) = lists();
+        instances.iter().map(|r| r.name.clone()).collect()
+    };
     let chips: [(&str, String); 3] = [
         ("Latest Version", version),
         ("Current Profile", profile),
@@ -850,17 +899,56 @@ fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         chevron_down(ui, f, r[0] + r[2] - f.wid(46.0), r[1] + r[3] * 0.5 - f.len(7.0), paint_a(d::TEXT, 0.55));
         hit(hits, r, Act::Chip(i));
     }
-    // The wide Play button that closes the row.
+    // The wide Play button that closes the row. With no profile there is nothing to start, so it
+    // draws its disabled face and takes no tap: a button that cannot act does not invite one.
     let px = 174.0 + 3.0 * (d::H2_CHIP_W + d::H2_CHIP_GAP);
     let r = f.rect(px, d::H2_CHIP_Y, d::H2_PLAY_W, d::H2_CHIP_H);
-    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::H2_VIOLET));
     let label = "Play";
     let lw = ui.measure(Face::SemiBold, f.len(26.0), label);
     let group = lw + f.wid(26.0);
-    play_glyph(ui, r[0] + (r[2] - group) * 0.5 + f.wid(4.0), r[1] + r[3] * 0.5, f.len(11.0), paint(d::TEXT));
+    let (face, ink) = if has_profile {
+        (paint(d::H2_VIOLET), paint(d::TEXT))
+    } else {
+        (paint_a(d::TEXT, 0.06), paint_a(d::TEXT, 0.35))
+    };
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), face);
+    if !has_profile {
+        ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, 0.08));
+    }
+    play_glyph(ui, r[0] + (r[2] - group) * 0.5 + f.wid(4.0), r[1] + r[3] * 0.5, f.len(11.0), ink);
     text(ui, f, Face::SemiBold, f.len(26.0), r[0] + (r[2] - group) * 0.5 + f.wid(26.0),
-        r[1] + r[3] * 0.5 + f.len(9.0), paint(d::TEXT), label);
-    hit(hits, r, Act::Launch);
+        r[1] + r[3] * 0.5 + f.len(9.0), ink, label);
+    if has_profile {
+        hit(hits, r, Act::Launch);
+    }
+
+    // The open chip's list, under its own chip, carrying only what the launcher really has.
+    if let Some(open) = open_chip() {
+        let x = d::H2_CHIP_W.mul_add(open as f32, d::H2_CHIP_GAP.mul_add(open as f32, 174.0));
+        let items: Vec<String> = match open {
+            0 => vec![version.clone()],
+            1 => profiles.clone(),
+            _ => vec!["Not set".to_string()],
+        };
+        let row_h = f.len(46.0);
+        let pad = f.len(12.0);
+        let list_h = row_h * items.len() as f32 + pad * 2.0;
+        let lr = f.rect(x, d::H2_CHIP_Y + d::H2_CHIP_H + 10.0, d::H2_CHIP_W, 0.0);
+        let top = lr[1];
+        ui.rounded(lr[0], top, lr[2], list_h, f.len(14.0), paint(d::H2_PANEL));
+        ui.border(lr[0], top, lr[2], list_h, f.len(14.0), paint_a(d::TEXT, 0.10));
+        for (i, item) in items.iter().enumerate() {
+            let y = top + pad + i as f32 * row_h;
+            if i == 0 {
+                ui.rounded(lr[0] + f.wid(8.0), y, lr[2] - f.wid(16.0), row_h - f.len(4.0), f.len(10.0),
+                    paint(d::H2_VIOLET_DIM));
+            }
+            let fitted = ui.fit_text(Face::Regular, f.len(17.0), item, lr[2] - f.wid(40.0));
+            text(ui, f, Face::Regular, f.len(17.0), lr[0] + f.wid(22.0), y + f.len(29.0),
+                if i == 0 { paint(d::TEXT) } else { paint_a(d::TEXT, 0.7) }, &fitted);
+            hit(hits, [lr[0] + f.wid(8.0), y, lr[2] - f.wid(16.0), row_h - f.len(4.0)], Act::Chip(open));
+        }
+    }
 }
 
 fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
