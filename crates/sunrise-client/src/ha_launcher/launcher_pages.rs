@@ -3039,7 +3039,11 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             has_up,
         );
 
-        let right_cta_w = if compact { 148.0 } else { 172.0 };
+        // The trailing controls are sized from what the content box can spare, not from a fixed
+        // width: the breadcrumb keeps at least 90 dp and the two buttons take the rest, so on a
+        // narrow surface the buttons shrink instead of the breadcrumb sliding under them.
+        let right_cta_w = (content_w - 110.0 - 8.0 - 90.0)
+            .clamp(96.0, if compact { 148.0 } else { 172.0 });
         let imp_btn_w = (right_cta_w - 6.0) * 0.48;
         let new_folder_w = right_cta_w - 6.0 - imp_btn_w;
         button(
@@ -3184,15 +3188,24 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             ("Export", Action::FmExportSelected, sel_count > 0),
             (&del_label, Action::FmRequestDeleteSelected, sel_count > 0),
         ];
+        // Eight controls on one row only while they fit: the width each one gets is what the content
+        // box can give, and when that falls under 44 dp they wrap to two rows of four and the list
+        // moves down, rather than the last of them being pushed past the edge.
         let t_gap = 4.0;
-        let t_w = ((content_w - t_gap * (tools.len() as f32 - 1.0)) / tools.len() as f32).max(38.0);
+        let per_row = tools.len();
+        let one_row_w = (content_w - t_gap * (per_row as f32 - 1.0)) / per_row as f32;
+        let per_row = if one_row_w < 44.0 { 4 } else { per_row };
+        let t_w = ((content_w - t_gap * (per_row as f32 - 1.0)) / per_row as f32).max(38.0);
         for (i, (lbl, act, hi)) in tools.into_iter().enumerate() {
-            let tx = content_x + i as f32 * (t_w + t_gap);
-            button(ui, &mut self.targets, [tx, tool_y, t_w, 26.0], lbl, act, hi);
+            let (col, row) = (i % per_row, i / per_row);
+            let tx = content_x + col as f32 * (t_w + t_gap);
+            let ty = tool_y + row as f32 * 30.0;
+            button(ui, &mut self.targets, [tx, ty, t_w, 26.0], lbl, act, hi);
         }
+        let tools_extra = if tools.len() > per_row { 30.0 } else { 0.0 };
 
         // Scrollable File & Directory Rows
-        let top = 190.0 + slide_y;
+        let top = 190.0 + tools_extra + slide_y;
         let bottom = h - 42.0;
         if self.catalog.fm_entries.is_empty() {
             self.list_view = None;
