@@ -866,7 +866,6 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 
     // The account tile at the foot of the rail, with the player's own head.
     {
-        use crate::ha_launcher::skin_head::AvatarHead as _;
         let rect = f.rect(d::H2_RAIL_X, d::H2_AVATAR_Y, d::H2_RAIL_ICON, d::H2_AVATAR_H);
         ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::TEXT, 0.06));
         ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::TEXT, 0.08));
@@ -935,7 +934,7 @@ impl HomeData {
             mods: mods.len(),
             // The game version this build runs, from the one place the launcher states it. It used
             // to say Unknown while the launcher knew perfectly well which version it targets.
-            version: crate::ha_launcher::browser::GAME.to_string(),
+            version: game_version().to_string(),
             profiles: instances
                 .iter()
                 .map(|r| (r.name.clone(), r.note.clone(), r.tint))
@@ -1022,6 +1021,10 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mu
     // 1280x247 band of the 1280x720 source, and 0.70 puts the fire inside it and the fox on its
     // bottom edge. The anchor is a constant, so it cannot drift. The scrim runs from 0.82 at the left
     // edge, where the words sit, to nothing on the right.
+    // The hero picture is painted by the launcher's own art pass. The frame renderer builds this
+    // file off Android, where that pass is not compiled, so a render draws the plate the picture
+    // sits on: the blocks are where they are, the art is not in the picture.
+    #[cfg(target_os = "android")]
     let _ = crate::ha_launcher::launcher::pages::paint_card(
         ui, "hero", r[0], r[1], r[2], r[3], 0.5, HERO_BAND_ANCHOR, rad, HERO_SCRIM_LEFT, 0.0,
     );
@@ -1854,7 +1857,6 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     {
         // The player's own head, the same drawing the rail's account tile uses. With no name there
         // is no head to draw, so the tile stays empty rather than showing an invented letter.
-        use crate::ha_launcher::skin_head::AvatarHead as _;
         let name = view.account.trim();
         if !name.is_empty() {
             head(ui, ax, ay, side, name);
@@ -1864,7 +1866,7 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         paint(d::TEXT), view.account);
     text(ui, f, Face::Regular, f.len(30.4), ax + side + f.wid(22.0), r[1] + f.len(146.0),
         paint_a(d::TEXT, d::TEXT_DIM),
-        &format!("Rimefell Client {}", crate::ha_launcher::backend::VERSION));
+        &format!("Rimefell Client {}", version_text()));
 
     // Only what the launcher can actually count: its profiles, and the mods installed in the one
     // that is open. Play time and friends are not recorded anywhere in this client, so they are not
@@ -2543,6 +2545,32 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
             ui.border(cx - s * 0.8, cy - s * 0.8, s * 1.6, s * 1.6, s * 0.8, color);
             ui.fill(cx - t / 2.0, cy - t / 2.0, t, t, color);
         }
+    }
+}
+
+/// The game version this build runs, from the one place the launcher states it. The frame renderer
+/// has no `browser` module, so it repeats the constant: a render only labels a chip with it.
+fn game_version() -> &'static str {
+    #[cfg(target_os = "android")]
+    {
+        crate::ha_launcher::browser::GAME
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        "26.3"
+    }
+}
+
+/// The client's version, from the one place the launcher states it. The frame renderer has no
+/// launcher around it, so it names itself rather than printing a version it was not built with.
+fn version_text() -> &'static str {
+    #[cfg(target_os = "android")]
+    {
+        crate::ha_launcher::backend::VERSION
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        "render"
     }
 }
 
