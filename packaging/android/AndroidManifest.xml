@@ -45,9 +45,12 @@
         android:requestLegacyExternalStorage="true"
         android:extractNativeLibs="true">
         <!-- A task of its own, out of the recents: the game's task stays the game's. -->
+        <!-- Landscape in both directions and nothing else: the launcher's pages are laid out for a
+             wide surface, and a portrait one is a layout nobody asked for. -->
         <activity
             android:name="com.noxtheogsdev.rimefell.LauncherActivity"
             android:exported="true"
+            android:screenOrientation="sensorLandscape"
             android:process=":launcher"
             android:taskAffinity="@APPLICATION_ID@.launcher"
             android:excludeFromRecents="true"
