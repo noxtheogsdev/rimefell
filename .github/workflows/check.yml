@@ -1,0 +1,43 @@
+name: check
+# Compiles the client for Android without packaging it, on every push, so a type error costs a
+# minute instead of a ten-minute APK build. The APK pipeline is untouched: this job publishes
+# nothing, signs nothing and needs no secrets.
+#
+# It targets Android because that is the only configuration where the launcher exists: the whole
+# `ha_launcher` tree is behind `#[cfg(target_os = "android")]`, so a host check would compile
+# everything except the code that actually changes.
+on:
+  push:
+    branches: [rimefell-port]
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'tools/ci/rust-version'
+      - 'tools/ci/rustup_install.sh'
+      - '.github/workflows/check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: check-android-arm64-v8a
+      - name: Install the Rust the APK is built with, with the Android target
+        run: bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target aarch64-linux-android
+      - name: Install cargo-ndk, which sets the NDK's compiler for the target
+        run: cargo install cargo-ndk --version 3.5.4 --locked
+      - name: Type-check the client for Android
+        run: |
+          set -euo pipefail
+          # The same target and platform the APK build uses, and the same tool that points the
+          # build at the NDK. `check` stops before codegen, linking and packaging.
+          cargo ndk -t arm64-v8a --platform 26 check -p sunrise-client --lib --locked
