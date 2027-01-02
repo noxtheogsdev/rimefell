@@ -18,7 +18,13 @@ thread_local! {
     /// The shell's profile and mod lists, rebuilt at most every two seconds. Both come from the
     /// filesystem, and reading the whole profiles tree on every frame was the largest per-frame
     /// cost on the screen the player actually sits on.
-    static SHELL_LISTS: std::cell::RefCell<Option<(std::time::Instant, Vec<rimefell_ui::ListRow>, Vec<rimefell_ui::ListRow>)>> =
+    static SHELL_LISTS: std::cell::RefCell<
+        Option<(
+            std::time::Instant,
+            Vec<crate::ha_launcher::rimefell_ui::ListRow>,
+            Vec<crate::ha_launcher::rimefell_ui::ListRow>,
+        )>,
+    > =
         const { std::cell::RefCell::new(None) };
     /// Set when the Rimefell shell panicked while drawing a frame. From then on the launcher draws
     /// its original pages instead: a launcher that fails to draw is worse than an old-looking one.
