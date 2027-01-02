@@ -2538,14 +2538,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
     fn draw_overlays(&mut self, ui: &mut Ui, w: f32, h: f32, ime_top_dp: Option<f32>) {
         // Material You 3 Project Detail Modal (Versions, Modrinth Description, Gallery Screenshots)
         if self.catalog.project_modal.is_some() {
-            self.draw_project_modal(&mut ui, w, h);
+            self.draw_project_modal(ui, w, h);
         }
 
         if self.login.visible {
             self.list_targets.clear();
             self.list_view = None;
             self.login.draw(
-                &mut ui,
+                ui,
                 &mut self.targets,
                 &self.catalog.config.name,
                 self.catalog.editing,
@@ -2553,7 +2553,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             );
         }
         if let Some(chooser) = &mut self.chooser {
-            chooser.draw(&mut ui, &mut self.targets, self.anim.modal_anim);
+            chooser.draw(ui, &mut self.targets, self.anim.modal_anim);
             self.list_targets = chooser.navigation(ui.w);
             self.list_view = Some(chooser.viewport(ui.h));
         }
@@ -2573,10 +2573,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             ui.rounded(w - 10.0, y, 4.0, thumb, 2.0, my3_muted());
         }
         if self.catalog.fm_modal.is_some() {
-            self.draw_fm_modal(&mut ui, w, h, ime_top_dp);
+            self.draw_fm_modal(ui, w, h, ime_top_dp);
         }
         if self.diagnostics_modal_open {
-            self.draw_diagnostics_summary_modal(&mut ui, w, h);
+            self.draw_diagnostics_summary_modal(ui, w, h);
         }
         if self.setup_destination_open {
             self.targets.clear();
@@ -2636,7 +2636,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             .enumerate()
             {
                 button(
-                    &mut ui,
+                    ui,
                     &mut self.targets,
                     [x + 22.0 + index as f32 * (bw + 10.0), y + 112.0, bw, 42.0],
                     label,
@@ -2646,10 +2646,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             }
         }
         if self.news.is_some() {
-            self.draw_news(&mut ui, w, h);
+            self.draw_news(ui, w, h);
         }
         if !self.notices.is_empty() {
-            self.draw_notice(&mut ui, w, h);
+            self.draw_notice(ui, w, h);
         }
         if self.exit_confirmation {
             self.targets.clear();
@@ -2680,7 +2680,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             );
             let bw = (width - 52.0) * 0.5;
             button(
-                &mut ui,
+                ui,
                 &mut self.targets,
                 [x + 20.0, y + 94.0, bw, 42.0],
                 "Cancel",
@@ -2688,7 +2688,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 false,
             );
             button(
-                &mut ui,
+                ui,
                 &mut self.targets,
                 [x + 32.0 + bw, y + 94.0, bw, 42.0],
                 "Exit",
