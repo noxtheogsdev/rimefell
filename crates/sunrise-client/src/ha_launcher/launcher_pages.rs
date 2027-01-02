@@ -15,6 +15,11 @@ use winit::{
 };
 
 thread_local! {
+    /// The shell's profile and mod lists, rebuilt at most every two seconds. Both come from the
+    /// filesystem, and reading the whole profiles tree on every frame was the largest per-frame
+    /// cost on the screen the player actually sits on.
+    static SHELL_LISTS: std::cell::RefCell<Option<(std::time::Instant, Vec<rimefell_ui::ListRow>, Vec<rimefell_ui::ListRow>)>> =
+        const { std::cell::RefCell::new(None) };
     /// Set when the Rimefell shell panicked while drawing a frame. From then on the launcher draws
     /// its original pages instead: a launcher that fails to draw is worse than an old-looking one.
     static SHELL_BROKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1617,6 +1622,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             // The shell's lists are the client's own: its profiles are the instances, and the mods
             // are what the browser installed into the profile that is open. Nothing is invented; a
             // profile with nothing installed draws an empty state instead of a sample row.
+            let (instances, mods) = match SHELL_LISTS.with(|c| {
+                c.borrow()
+                    .as_ref()
+                    .filter(|(at, _, _)| at.elapsed() < std::time::Duration::from_secs(2))
+                    .map(|(_, i, m)| (i.clone(), m.clone()))
+            }) {
+                Some(cached) => cached,
+                None => {
             let mut instances: Vec<rimefell_ui::ListRow> = Vec::new();
             {
                 let mut ids = vec![0u32];
@@ -1678,6 +1691,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     tint: 0x3DDC84,
                 })
                 .collect();
+                SHELL_LISTS.with(|c| {
+                    *c.borrow_mut() =
+                        Some((std::time::Instant::now(), instances.clone(), mods.clone()));
+                });
+                (instances, mods)
+                }
+            };
             rimefell_ui::set_lists(instances, mods);
             // The player's own screenshots, straight out of the game folder.
             rimefell_ui::set_screenshots(crate::ha_launcher::rimefell_servers::screenshots(
