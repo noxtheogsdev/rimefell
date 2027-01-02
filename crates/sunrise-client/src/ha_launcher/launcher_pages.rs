@@ -71,11 +71,25 @@ fn my3_accent_soft() -> u32 {
 /// False when the picture is missing or would not decode, so the caller paints the theme's own
 /// background instead of leaving a black screen.
 pub(crate) fn draw_rimefell_background(ui: &mut Ui, w: f32, h: f32) -> bool {
-    let drawn = crate::ha_launcher::rimefell_assets::with("bg", |p| {
+    // Portrait surfaces get the portrait composition, landscape and tablets the wide one, and each
+    // falls back to the other before the caller falls back to the theme's gradient.
+    let portrait = h > w;
+    let (first, second) = if portrait {
+        ("bg-portrait", "bg")
+    } else {
+        ("bg", "bg-portrait")
+    };
+    paint_plate(ui, first, w, h) || paint_plate(ui, second, w, h)
+}
+
+/// One plate, cover-scaled to the surface. False when the picture is missing, will not decode, or
+/// the atlas would not take it.
+fn paint_plate(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
+    let drawn = crate::ha_launcher::rimefell_assets::with(key, |p| {
         let scale = (w / p.width as f32).max(h / p.height as f32);
         let (dw, dh) = (p.width as f32 * scale, p.height as f32 * scale);
         let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
-        ui.image("rimefell-bg", p.width, p.height, &p.rgba, dx, dy, dw, dh)
+        ui.image(key, p.width, p.height, &p.rgba, dx, dy, dw, dh)
     });
     matches!(drawn, Some(true))
 }

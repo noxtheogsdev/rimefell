@@ -19,6 +19,10 @@ pub struct Picture {
 fn bytes(key: &str) -> Option<&'static [u8]> {
     Some(match key {
         "bg" => include_bytes!("../../assets/rimefell/rimefell-bg.png"),
+        // The same night, composed for a portrait surface: the wide plate's full width across a
+        // 9:16 frame, with its own sky and ground extended, so the glow reads instead of being
+        // cropped to a centre strip.
+        "bg-portrait" => include_bytes!("../../assets/rimefell/rimefell-bg-portrait.png"),
         "bg-blur" => include_bytes!("../../assets/rimefell/rimefell-bg-blur.png"),
         "firemc" => include_bytes!("../../assets/rimefell/logo-firemc.png"),
         "minewind" => include_bytes!("../../assets/rimefell/logo-minewind.png"),
