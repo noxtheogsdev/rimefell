@@ -1370,14 +1370,17 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         );
 
         // ---- Rimefell shell ----
-        // The twelve-page shell is the launcher's frame in every state now. Overlays (the setup
-        // dialog, login, chooser, notices, news, the exit prompt) draw on top of it instead of
-        // replacing it, so the legacy Starling frame below is never what the player sees.
+        // The twelve-page shell draws instead of the client's own pages when this is true, and the
+        // client's own pages draw as they originally did when it is false. It is false: the user
+        // asked for the plain original launcher. Everything the shell needs is still in the tree
+        // (rimefell_ui.rs, rimefell_design.rs, the tag rimefell-design-mock-2027-01-02), so this
+        // one line brings it back.
+        const RIMEFELL_SHELL: bool = false;
         let overlays_up = has_any_modal
             || self.diagnostics_modal_open
             || self.catalog.busy()
             || self.worker.is_some();
-        {
+        if RIMEFELL_SHELL {
             use crate::ha_launcher::rimefell_ui;
             self.targets.clear();
             crate::ha_launcher::rimefell_servers::tick();
@@ -1505,7 +1508,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             }
         }
 
-        if !overlays_up {
+        {
+        // The client's own pages, drawn in every state: with the shell off this is the launcher
+        // the player sees, overlays included, exactly as it was before the shell existed.
 
         // Draw gliding MY3 active indicator pill
         ui.rounded(
