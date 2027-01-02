@@ -1,0 +1,22 @@
+name: delivery-test
+# A one-off probe: can this workflow's token upload an asset to a release that already exists?
+# The release is a draft created in the web UI, so nothing is public and nothing is tagged.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "upload probe" > probe.txt
+          echo "--- draft releases visible to this token ---"
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | "\(.id) draft=\(.draft) name=\(.name) tag=\(.tag_name)"'
+          ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft==true) | .id' | head -1)
+          echo "--- chosen release id: $ID ---"
+          echo "--- POST asset ---"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=probe.txt" \
+            -H "Content-Type: text/plain" --input probe.txt && echo "UPLOAD OK" || echo "UPLOAD FAILED"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
