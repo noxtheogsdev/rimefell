@@ -1818,7 +1818,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             // drawing runs: the old pages used to draw under the new screen whenever a modal was
             // up, which is why the phone showed both launchers at once.
             self.draw_overlays(&mut ui, w, h, ime_top_dp);
-            self.draw_press_feedback(&mut ui);
+            // No draw_press_feedback here: the shell draws its own press wash and hairline, and the
+            // old layer's version put a white fill and a 2px ring at its own radius on top, which is
+            // the ring that did not follow the chip's corners and lingered after release.
             if !self.anim.intro_done {
                 if self.anim.intro_elapsed >= 1.55 {
                     self.anim.intro_done = true;

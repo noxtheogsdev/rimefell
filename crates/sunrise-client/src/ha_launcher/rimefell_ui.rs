@@ -631,11 +631,13 @@ fn pressed_wash(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &[Hit]) {
     };
     // The press follows the screen it lands on: the home screen's violet, and the theme's own accent
     // everywhere else.
-    let (wash, line) = if view.active == 0 {
-        (paint_a(d::H2_VIOLET_PRESS, 0.55 * t), paint_a(d::H2_VIOLET_PRESS, 0.95 * t))
-    } else {
-        (paint_a(d::ACCENT, 0.22 * t), paint_a(d::ACCENT, 0.85 * t))
-    };
+    // Violet on every page. The theme accent is lime, and a lime wash on the shell's own screens
+    // read as a different app's selection colour.
+    let (wash, line) = (
+        paint_a(d::H2_VIOLET_PRESS, 0.55 * t),
+        paint_a(d::H2_VIOLET_PRESS, 0.95 * t),
+    );
+    let _ = view;
     ui.rounded(r[0], r[1], r[2], r[3], radius, wash);
     // One device pixel, drawn on the same rounded rectangle as the wash, so the outline is
     // continuous all the way round and does not thicken on the curves.
@@ -1176,9 +1178,11 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
         return;
     }
     let x = d::H2_CHIP_W.mul_add(open as f32, d::H2_CHIP_GAP.mul_add(open as f32, d::H2_NEWS_X));
-    let row_h = f.len(30.0);
-    let pad = f.len(8.0);
-    let max_h = f.len(180.0);
+    // The rows were 30 design units with 13-unit type, a third of the scale of the chips that open
+    // them. They now match the chip's own type size, and each row is tall enough for its tap floor.
+    let row_h = f.len(52.0);
+    let pad = f.len(10.0);
+    let max_h = f.len(240.0);
     let want_h = row_h * items.len() as f32 + pad * 2.0;
     let list_h = want_h.min(max_h) * anim;
     let top = f.y(d::H2_CHIP_Y + d::H2_CHIP_H + 6.0);
@@ -1202,8 +1206,8 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
             ui.rounded(left + f.wid(4.0), y, width - f.wid(8.0), row_h - f.len(2.0), f.len(6.0),
                 paint(d::H2_PILL_ACTIVE));
         }
-        let fitted = ui.fit_text(Face::Regular, f.len(13.0), item, width - f.wid(26.0));
-        text(ui, f, Face::Regular, f.len(13.0), left + f.wid(12.0), y + f.len(19.0),
+        let fitted = ui.fit_text(Face::Regular, f.len(18.0), item, width - f.wid(30.0));
+        text(ui, f, Face::Regular, f.len(18.0), left + f.wid(14.0), y + f.len(32.0),
             if selected { paint(d::TEXT) } else { paint_a(d::TEXT, 0.75) }, &fitted);
         // Only a list that is open takes taps: while it is closing it is still drawn, and a tap on
         // a row that is on its way out would pick something the player cannot see.
