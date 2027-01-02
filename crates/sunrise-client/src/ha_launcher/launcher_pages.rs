@@ -1578,10 +1578,6 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         // the client's own pages in every state. That is the whole cause of the old home screen
         // appearing on the phone. The home screen the user approved is the shell, so it is on.
         const RIMEFELL_SHELL: bool = true;
-        let overlays_up = has_any_modal
-            || self.diagnostics_modal_open
-            || self.catalog.busy()
-            || self.worker.is_some();
         if RIMEFELL_SHELL && !SHELL_BROKEN.with(|b| b.get()) {
             use crate::ha_launcher::rimefell_ui;
             self.targets.clear();
@@ -1704,23 +1700,25 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             if let Some(action) = self.pending_focus.take() {
                 self.focus = self.targets.iter().position(|(_, a)| *a == action);
             }
-            if !overlays_up {
-                self.draw_press_feedback(&mut ui);
-                if !self.anim.intro_done {
-                    if self.anim.intro_elapsed >= 1.55 {
-                        self.anim.intro_done = true;
-                    } else {
-                        ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
-                        self.targets.clear();
-                        self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
-                    }
+            // The client's own modals draw on top of the shell, and nothing else of the client's
+            // drawing runs: the old pages used to draw under the new screen whenever a modal was
+            // up, which is why the phone showed both launchers at once.
+            self.draw_overlays(&mut ui, w, h, ime_top_dp);
+            self.draw_press_feedback(&mut ui);
+            if !self.anim.intro_done {
+                if self.anim.intro_elapsed >= 1.55 {
+                    self.anim.intro_done = true;
+                } else {
+                    ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
+                    self.targets.clear();
+                    self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
                 }
-                ui.finish();
-                if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
-                    crate::ha_launcher::client::ui_theme::reset_atlas();
-                }
-                return Ok(());
             }
+            ui.finish();
+            if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
+                crate::ha_launcher::client::ui_theme::reset_atlas();
+            }
+            return Ok(());
         }
 
         {
@@ -2498,6 +2496,46 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
 
         }
 
+        self.draw_overlays(&mut ui, w, h, ime_top_dp);
+        if let Some(action) = self.pending_focus.take() {
+            self.focus = self.targets.iter().position(|(_, a)| *a == action);
+        }
+        if let Some(index) = self.focus
+            && let Some(([x, y, w, h], _)) = self.targets.get(index)
+        {
+            ui.border(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 12.0, my3_accent());
+            self.cursor = (
+                f64::from((x + w / 2.0) * ui.density),
+                f64::from((y + h / 2.0) * ui.density),
+            );
+        }
+        self.draw_press_feedback(&mut ui);
+        crate::ha_launcher::documents::draw_ui(&mut ui);
+        if !self.anim.intro_done {
+            if self.anim.intro_elapsed >= 1.55 {
+                self.anim.intro_done = true;
+            } else {
+                ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
+                self.targets.clear();
+                self.list_targets.clear();
+                self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
+            }
+        }
+        ui.finish();
+
+        if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
+            // A suspended/lost surface skips the frame, including its glyph
+            // uploads. Rebuild them next time instead of caching invisible text.
+            crate::ha_launcher::client::ui_theme::reset_atlas();
+        }
+        Ok(())
+    }
+
+    /// The client's own modals, drawn over whatever page drew: the setup question, the chooser, the
+    /// login, the file manager, diagnostics, news, notices and the exit question. With the shell on
+    /// this is the only part of the client's own drawing that still runs, so the old pages cannot
+    /// show through underneath the new screen.
+    fn draw_overlays(&mut self, ui: &mut Ui, w: f32, h: f32, ime_top_dp: Option<f32>) {
         // Material You 3 Project Detail Modal (Versions, Modrinth Description, Gallery Screenshots)
         if self.catalog.project_modal.is_some() {
             self.draw_project_modal(&mut ui, w, h);
@@ -2658,38 +2696,6 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 true,
             );
         }
-        if let Some(action) = self.pending_focus.take() {
-            self.focus = self.targets.iter().position(|(_, a)| *a == action);
-        }
-        if let Some(index) = self.focus
-            && let Some(([x, y, w, h], _)) = self.targets.get(index)
-        {
-            ui.border(*x - 2.0, *y - 2.0, *w + 4.0, *h + 4.0, 12.0, my3_accent());
-            self.cursor = (
-                f64::from((x + w / 2.0) * ui.density),
-                f64::from((y + h / 2.0) * ui.density),
-            );
-        }
-        self.draw_press_feedback(&mut ui);
-        crate::ha_launcher::documents::draw_ui(&mut ui);
-        if !self.anim.intro_done {
-            if self.anim.intro_elapsed >= 1.55 {
-                self.anim.intro_done = true;
-            } else {
-                ui.draw_sunrise_intro(self.anim.intro_elapsed, 1.0, "");
-                self.targets.clear();
-                self.list_targets.clear();
-                self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
-            }
-        }
-        ui.finish();
-
-        if !r.render(&game::loading_frame(&b))? && !b.patches.is_empty() {
-            // A suspended/lost surface skips the frame, including its glyph
-            // uploads. Rebuild them next time instead of caching invisible text.
-            crate::ha_launcher::client::ui_theme::reset_atlas();
-        }
-        Ok(())
     }
 
     /// Material Design 3 Library & Content Manager with two top sub-views:

@@ -345,8 +345,11 @@ struct Frame {
 }
 
 impl Frame {
-    fn new(w: f32, h: f32, safe: d::SafeArea, density: f32) -> Self {
-        let [cx, cy, cw, ch] = safe.content(w, h);
+    fn new(w: f32, h: f32, _safe: d::SafeArea, density: f32) -> Self {
+        // The frame is the whole surface, letterboxed inside it: a 16:9 design on a 20:9 phone
+        // fills the height and bars the two sides. It used to be built inside the safe area, which
+        // subtracted a status bar and a gesture bar as well and shrank the frame on all four sides.
+        let (cx, cy, cw, ch) = (0.0, 0.0, w, h);
         // One uniform scale, letterboxed and centred in what the safe area leaves. Stretching the
         // two axes independently (sx = cw/2400, sy = ch/1080) kept landscape phones full but
         // squeezed every width while keeping type at full height on anything far from 20:9, and
@@ -585,13 +588,15 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
         // accent everywhere else, never the old lime.
         // On a solid violet button a violet wash is invisible, so the press is a lighter violet
         // with the same hue. Elsewhere the theme's accent wash is enough.
-        let (wash, line) = if view.active == 0 {
-            (paint_a(d::H2_VIOLET_PRESS, 0.55), paint(d::H2_VIOLET_PRESS))
+        // A wash and nothing else: the outline it used to draw read as a border that never went
+        // away, because the press is registered on touch-down and the border stayed until the next
+        // frame after release.
+        let wash = if view.active == 0 {
+            paint_a(d::H2_VIOLET_PRESS, 0.55)
         } else {
-            (paint_a(d::ACCENT, 0.22), paint(d::ACCENT))
+            paint_a(d::ACCENT, 0.22)
         };
         ui.rounded(r[0], r[1], r[2], r[3], radius, wash);
-        ui.border(r[0], r[1], r[2], r[3], radius, line);
     }
     if let Some(status) = view.status {
         toast(ui, &f, status);
@@ -811,8 +816,6 @@ fn home_search(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // keyboard: the launcher reports that, so the ring is never a decoration.
     if view.searching {
         ui.border(r[0], r[1], r[2], r[3], rad, paint(d::H2_VIOLET));
-    } else {
-        ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
     }
     magnifier(ui, f, r[0] + f.wid(36.0), r[1] + r[3] * 0.5, f.len(13.0), paint_a(d::TEXT, 0.5));
     let typed = view.query.trim();
@@ -1015,7 +1018,6 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
         let r = f.rect(x, d::H2_CHIP_Y, d::H2_CHIP_W, d::H2_CHIP_H);
         let rad = f.len(10.0);
         ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
-        ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
         let mark = f.len(26.0);
         let mx = r[0] + f.wid(16.0);
         let my = r[1] + (r[3] - mark) * 0.5;
