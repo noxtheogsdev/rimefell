@@ -24,6 +24,7 @@ use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, Act, View};
 
 // Re-rendered for the Rimefell shell, which the launcher draws again (RIMEFELL_SHELL = true).
+// A commit here is what fires frames-render, now that manual dispatch is unavailable on this branch.
 // Rendered on the head the morning build comes from, with the shim answering the version.
 // A commit here is also what fires frames-render, now that the workflow watches app source.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
