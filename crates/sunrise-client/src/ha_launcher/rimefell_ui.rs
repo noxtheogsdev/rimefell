@@ -1189,7 +1189,11 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
         let fitted = ui.fit_text(Face::Regular, f.len(13.0), item, width - f.wid(26.0));
         text(ui, f, Face::Regular, f.len(13.0), left + f.wid(12.0), y + f.len(19.0),
             if selected { paint(d::TEXT) } else { paint_a(d::TEXT, 0.75) }, &fitted);
-        hit(hits, [left + f.wid(4.0), y, width - f.wid(8.0), row_h - f.len(2.0)], Act::ChipPick(open, i));
+        // Only a list that is open takes taps: while it is closing it is still drawn, and a tap on
+        // a row that is on its way out would pick something the player cannot see.
+        if open_now.is_some() {
+            hit(hits, [left + f.wid(4.0), y, width - f.wid(8.0), row_h - f.len(2.0)], Act::ChipPick(open, i));
+        }
     }
     ui.set_clip(None);
 }
@@ -1847,13 +1851,18 @@ fn draw_help(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     text(ui, f, Face::Medium, f.len(38.0), back[0] + f.wid(26.0), back[1] + f.len(46.0), paint(d::ACCENT), "< All topics");
     hit(hits, back, Act::HelpTopic(0));
     // The answer, wrapped to the page width.
-    let text_rect = f.rect(d::LEFT, ROW_TOP + ROW_H + 24.0, d::RIGHT - d::LEFT, 200.0);
+    // The body was drawn into a fixed 200-unit box, so a topic with more text than that ran off the
+    // page. The box is the page's remaining height and the text is clipped to it.
+    let body_top = ROW_TOP + ROW_H + 24.0;
+    let text_rect = f.rect(d::LEFT, body_top, d::RIGHT - d::LEFT, d::DESIGN_H - body_top - 24.0);
     let size = f.len(d::T_BODY * TYPE_BOOST);
+    ui.set_clip(Some(text_rect));
     let mut y = text_rect[1] + f.len(24.0);
     for line in wrap_lines(ui, Face::Regular, size, body, text_rect[2] - f.wid(40.0)) {
         text(ui, f, Face::Regular, size, text_rect[0] + f.wid(20.0), y, paint_a(d::TEXT, 0.86), &line);
         y += size * 1.45;
     }
+    ui.set_clip(None);
 }
 
 /// Splits `body` into lines that fit `max_w` at this face and size, so a paragraph reads as a block
@@ -1862,6 +1871,24 @@ fn wrap_lines(ui: &Ui, face: Face, size: f32, body: &str, max_w: f32) -> Vec<Str
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in body.split_whitespace() {
+        // A single word wider than the line - a path, a URL - used to be kept whole and drawn past
+        // the edge. It is cut into pieces that fit instead.
+        if ui.measure(face, size, word) > max_w {
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            let mut piece = String::new();
+            for ch in word.chars() {
+                let mut next = piece.clone();
+                next.push(ch);
+                if ui.measure(face, size, &next) > max_w && !piece.is_empty() {
+                    lines.push(std::mem::take(&mut piece));
+                }
+                piece.push(ch);
+            }
+            line = piece;
+            continue;
+        }
         let candidate = if line.is_empty() { word.to_owned() } else { format!("{line} {word}") };
         if ui.measure(face, size, &candidate) <= max_w || line.is_empty() {
             line = candidate;
