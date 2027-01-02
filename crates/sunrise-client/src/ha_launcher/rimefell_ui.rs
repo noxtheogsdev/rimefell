@@ -312,12 +312,17 @@ fn row_visible(r: [f32; 4], clip: [f32; 4]) -> bool {
 fn empty_state(ui: &mut Ui, f: &Frame, title: &str, note: &str) {
     let r = list_plate(ui, f, 2);
     let cx = r[0] + r[2] / 2.0;
-    let tw = ui.measure(Face::Medium, f.len(20.0), title);
-    text(ui, f, Face::Medium, f.len(20.0), cx - tw / 2.0, r[1] + f.len(52.0), paint(d::TEXT), title);
-    let nw = ui.measure(Face::Regular, f.len(15.0), note);
-    text(ui, f, Face::Regular, f.len(15.0), cx - nw / 2.0, r[1] + f.len(82.0),
+    let tw = ui.measure(Face::Medium, f.len(38.0), title);
+    text(ui, f, Face::Medium, f.len(38.0), cx - tw / 2.0, r[1] + f.len(52.0), paint(d::TEXT), title);
+    let nw = ui.measure(Face::Regular, f.len(28.5), note);
+    text(ui, f, Face::Regular, f.len(28.5), cx - nw / 2.0, r[1] + f.len(82.0),
         paint_a(d::TEXT, d::TEXT_FAINT), note);
 }
+
+/// Type is drawn 1.9x its layout size: the design's type was drawn for a 2400-wide canvas that
+/// shrinks to a 978-dp phone, which put body text at 8 dp. Layout numbers stay as they are; only
+/// the type and the boxes that hold it were re-set.
+const TYPE_BOOST: f32 = 1.9;
 
 /// The hexagon's size as a fraction of the title's type size: it tracks the type when the wordmark
 /// shrinks instead of staying at a fixed length.
@@ -556,7 +561,7 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
 
 /// The launcher's last message, as a pill at the foot of the screen.
 fn toast(ui: &mut Ui, f: &Frame, message: &str) {
-    let size = f.len(d::T_SMALL);
+    let size = f.len(d::T_SMALL * TYPE_BOOST);
     let max_w = f.wid(d::RIGHT - d::LEFT - 40.0);
     let shown = ui.fit_text(Face::Regular, size, message, max_w);
     let tw = ui.measure(Face::Regular, size, &shown);
@@ -624,29 +629,29 @@ fn draw_rail(ui: &mut Ui, f: &Frame, active: usize, hits: &mut Vec<Hit>) {
     ui.fill(rail[0], rail[1], rail[2], rail[3], paint(d::RAIL));
 
     for (i, item) in RAIL.iter().enumerate() {
-        let top = if i < 10 { 21.0 + i as f32 * 60.0 } else { 886.0 + (i - 10) as f32 * 65.0 };
-        let rect = f.rect(20.0, top, 46.0, 48.0);
+        let top = 116.0 + i as f32 * 78.0;
+        let rect = f.rect(24.0, top, 140.0, 78.0);
         if i == active {
             ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::ACCENT, d::ACCENT_WASH));
             ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint(d::ACCENT));
         }
         let ink = if i == active { paint(d::ACCENT) } else { paint_a(d::TEXT, d::ICON) };
-        glyph(ui, f, item.glyph, f.x(d::RAIL_W / 2.0), f.y(top + 24.0), f.len(11.0), ink);
+        glyph(ui, f, item.glyph, f.x(d::RAIL_W / 2.0), f.y(top + 39.0), f.len(59.0), ink);
         // Twelve items sit 60 design px apart, which is about 24 dp on a phone: less than a 48-dp
         // floor, so the target is capped at the gap and the rail's own width rather than letting
         // neighbours swallow each other's taps.
-        hit_capped(hits, rect, Act::Rail(i), f.wid(d::RAIL_W), f.len(58.0));
+        hit_capped(hits, rect, Act::Rail(i), f.wid(d::RAIL_W), f.len(78.0));
     }
 }
 
 fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
     let base = f.y(52.0);
-    let size = f.len(d::T_NAV);
+    let size = f.len(d::T_NAV * TYPE_BOOST);
     let lead = "All Systems Go, ";
-    let w0 = text(ui, f, Face::Regular, size, f.x(110.0), base, paint_a(d::TEXT, d::TEXT_DIM), lead);
-    let w1 = text(ui, f, Face::Medium, size, f.x(110.0) + w0, base, paint(d::TEXT), view.account);
+    let w0 = text(ui, f, Face::Regular, size, f.x(d::LEFT), base, paint_a(d::TEXT, d::TEXT_DIM), lead);
+    let w1 = text(ui, f, Face::Medium, size, f.x(d::LEFT) + w0, base, paint(d::TEXT), view.account);
     // The owner's crown, then the account chevron.
-    let cx = f.x(110.0) + w0 + w1 + f.wid(8.0);
+    let cx = f.x(d::LEFT) + w0 + w1 + f.wid(14.0);
     crown(ui, f, cx, base - f.len(7.0), paint(d::CROWN));
     chevron_down(ui, f, cx + f.wid(20.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
 
@@ -702,9 +707,9 @@ fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero
     // Type is on the vertical scale and the box on the horizontal one, so at an aspect ratio away
     // from 20:9 the wordmark would overflow: shrink the type until the group fits the box with its
     // minimum gaps, rather than letting the gaps clamp and push CLIENT out past the hexagon.
-    let box_w = f.wid(613.0);
+    let box_w = f.wid(1000.0);
     let min_gap = f.wid(10.0);
-    let mut title_size = f.len(d::T_TITLE);
+    let mut title_size = f.len(d::T_TITLE * TYPE_BOOST);
     let mut hex = title_size * HEX_RATIO;
     let mut wa = ui.measure(Face::SemiBold, title_size, a);
     let mut wb = ui.measure(Face::SemiBold, title_size, b);
@@ -715,8 +720,8 @@ fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero
         wb = ui.measure(Face::SemiBold, title_size, b);
     }
     let gap = ((box_w - wa - wb - hex) / 2.0).max(min_gap);
-    let base = f.y(291.0);
-    let tx = f.x(228.0);
+    let base = f.y(360.0);
+    let tx = f.x(240.0);
     text(ui, f, Face::SemiBold, title_size, tx, base, paint(d::TEXT), a);
     // `hexagon` is centre-anchored, so hand it the middle of the slot the gap maths reserved, and
     // sit it on the cap's midline rather than a fixed offset.
@@ -724,7 +729,7 @@ fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero
     text(ui, f, Face::SemiBold, title_size, tx + wa + gap + hex + gap, base, paint(d::TEXT), b);
 
     // The launch pill.
-    let pill = f.rect(224.0, 321.0, 273.0, 63.0);
+    let pill = f.rect(240.0, 400.0, 340.0, 86.0);
     ui.rounded(pill[0], pill[1], pill[2], pill[3], pill[3] / 2.0, paint_a(d::ACCENT, d::ACCENT_WASH));
     ui.border(pill[0], pill[1], pill[2], pill[3], pill[3] / 2.0, paint(d::ACCENT));
     let tri = f.len(11.0);
@@ -741,7 +746,7 @@ fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero
         LaunchView::SetupRequired => ("SET UP REQUIRED", false),
         LaunchView::Starting { cancelable } => ("STARTING…", cancelable),
     };
-    text(ui, f, Face::Medium, f.len(d::T_PILL), tx0 + f.wid(26.0), ty0 + f.len(9.0), paint(d::ACCENT), label);
+    text(ui, f, Face::Medium, f.len(d::T_PILL * TYPE_BOOST), tx0 + f.wid(26.0), ty0 + f.len(9.0), paint(d::ACCENT), label);
     hit(hits, pill, Act::Launch);
     if cancelable {
         let cw = f.wid(120.0);
@@ -749,13 +754,13 @@ fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero
         let cx0 = pill[0] + pill[2] + f.wid(12.0);
         let cy0 = pill[1] + (pill[3] - ch) / 2.0;
         ui.border(cx0, cy0, cw, ch, ch / 2.0, paint_a(d::TEXT, d::TEXT_DIM));
-        let lw = ui.measure(Face::Medium, f.len(d::T_SMALL), "CANCEL");
-        text(ui, f, Face::Medium, f.len(d::T_SMALL), cx0 + (cw - lw) / 2.0, cy0 + ch / 2.0 + f.len(6.0),
+        let lw = ui.measure(Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), "CANCEL");
+        text(ui, f, Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), cx0 + (cw - lw) / 2.0, cy0 + ch / 2.0 + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), "CANCEL");
         hit(hits, [cx0, cy0, cw, ch], Act::CancelLaunch);
     }
 
-    text(ui, f, Face::Regular, f.len(d::T_BODY), f.x(224.0), f.y(425.0),
+    text(ui, f, Face::Regular, f.len(d::T_BODY * TYPE_BOOST), f.x(240.0), f.y(540.0),
         paint_a(d::TEXT, d::TEXT_DIM), "1.21.9  ·  Fabric 0.17.2  ·  4 GB allocated");
 
     // The round next button, bottom right of the banner.
@@ -783,32 +788,32 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         quick_glyph(ui, f, i, x + tile_w / 2.0, y + tile_h / 2.0, f.len(9.0));
     }
 
-    let head = f.y(d::PANEL_Y + 118.0);
-    let size = f.len(d::T_HEAD);
+    let head = f.y(d::PANEL_Y + 78.0);
+    let size = f.len(d::T_HEAD * TYPE_BOOST);
     let w0 = text(ui, f, Face::Medium, size, f.x(d::PANEL_X + 30.0), head, paint(d::TEXT), "Servers");
-    text(ui, f, Face::Regular, f.len(d::T_SMALL), f.x(d::PANEL_X + 30.0) + w0 + f.wid(8.0), head,
+    text(ui, f, Face::Regular, f.len(d::T_SMALL * TYPE_BOOST), f.x(d::PANEL_X + 30.0) + w0 + f.wid(8.0), head,
         paint(d::CONNECT), &format!("(India · {})", view.servers.len()));
     let link = "All servers";
-    let lw = ui.measure(Face::Regular, f.len(d::T_SMALL), link);
+    let lw = ui.measure(Face::Regular, f.len(d::T_SMALL * TYPE_BOOST), link);
     let lx = f.x(d::RIGHT) - f.wid(30.0) - lw;
-    text(ui, f, Face::Regular, f.len(d::T_SMALL), lx, head, paint_a(d::TEXT, d::TEXT_DIM), link);
-    let link_h = f.len(d::T_SMALL);
+    text(ui, f, Face::Regular, f.len(d::T_SMALL * TYPE_BOOST), lx, head, paint_a(d::TEXT, d::TEXT_DIM), link);
+    let link_h = f.len(d::T_SMALL * TYPE_BOOST);
     hit(hits, [lx, head - link_h, lw, link_h * 1.35], Act::ServersAll);
 
     // Rows, clipped to the panel: the list can be longer than the plate.
-    let clip = f.rect(d::PANEL_X + 1.0, d::PANEL_Y + 136.0, d::PANEL_W - 2.0, d::PANEL_H - 146.0);
+    let clip = f.rect(d::PANEL_X + 1.0, d::PANEL_Y + 120.0, d::PANEL_W - 2.0, d::PANEL_H - 130.0);
     ui.set_clip(Some(clip));
     for (i, row) in view.servers.iter().take(6).enumerate() {
-        let cy = f.y(d::PANEL_Y + 136.0 + 27.0) + i as f32 * f.len(54.0);
+        let cy = f.y(d::PANEL_Y + 120.0 + 42.0) + i as f32 * f.len(82.0);
         let icon = f.len(26.0);
         server_icon(ui, row.logo, f.x(d::PANEL_X + 44.0), cy - f.len(2.0), icon);
         let ink = if row.up { paint(d::TEXT) } else { paint_a(d::TEXT, d::TEXT_DIM) };
-        text(ui, f, Face::Medium, f.len(d::T_SMALL), f.x(d::PANEL_X + 96.0), cy - f.len(1.0), ink, &row.name);
-        text(ui, f, Face::Regular, f.len(d::T_TINY), f.x(d::PANEL_X + 96.0), cy + f.len(18.0),
+        text(ui, f, Face::Medium, f.len(d::T_SMALL * TYPE_BOOST), f.x(d::PANEL_X + 96.0), cy - f.len(1.0), ink, &row.name);
+        text(ui, f, Face::Regular, f.len(d::T_TINY * TYPE_BOOST), f.x(d::PANEL_X + 96.0), cy + f.len(18.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
         let count = row.count();
-        let cw = ui.measure(Face::Regular, f.len(d::T_TINY), &count);
-        text(ui, f, Face::Regular, f.len(d::T_TINY), f.x(d::PANEL_X + 404.0) - cw, cy + f.len(6.0),
+        let cw = ui.measure(Face::Regular, f.len(d::T_TINY * TYPE_BOOST), &count);
+        text(ui, f, Face::Regular, f.len(d::T_TINY * TYPE_BOOST), f.x(d::PANEL_X + 404.0) - cw, cy + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
 
         // Connect copies the server's address to the clipboard, so he can paste it into Minecraft.
@@ -820,31 +825,31 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         let py = cy - ph / 2.0;
         ui.border(px, py, pw, ph, f.len(9.0), paint(d::CONNECT));
         let label = "Connect";
-        let lw2 = ui.measure(Face::Medium, f.len(d::T_TINY), label);
-        text(ui, f, Face::Medium, f.len(d::T_TINY), px + (pw - lw2) / 2.0, py + ph / 2.0 + f.len(5.0),
+        let lw2 = ui.measure(Face::Medium, f.len(d::T_TINY * TYPE_BOOST), label);
+        text(ui, f, Face::Medium, f.len(d::T_TINY * TYPE_BOOST), px + (pw - lw2) / 2.0, py + ph / 2.0 + f.len(5.0),
             paint(d::CONNECT), label);
         // The panel's rows are 54 design px apart, so the tap floor is the pitch: any taller and
         // the row below would take the tap.
-        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(54.0));
+        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(82.0));
     }
     ui.set_clip(None);
 }
 
 fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let base = f.y(d::NEWS_BASELINE);
-    let size = f.len(d::T_HEAD);
+    let size = f.len(d::T_HEAD * TYPE_BOOST);
     let w0 = text(ui, f, Face::Medium, size, f.x(d::LEFT), base, paint(d::TEXT), "Latest News");
     if let Some(unread) = view.unread {
-        text(ui, f, Face::Regular, f.len(d::T_SMALL), f.x(d::LEFT) + w0 + f.len(10.0), base,
+        text(ui, f, Face::Regular, f.len(d::T_SMALL * TYPE_BOOST), f.x(d::LEFT) + w0 + f.len(10.0), base,
             paint_a(d::TEXT, d::TEXT_FAINT), &format!("({unread} unread)"));
     }
 
     let link = "Explore the launcher";
-    let lw = ui.measure(Face::Regular, f.len(d::T_SMALL), link);
+    let lw = ui.measure(Face::Regular, f.len(d::T_SMALL * TYPE_BOOST), link);
     let lx = f.x(d::RIGHT) - f.wid(18.0) - lw;
-    text(ui, f, Face::Regular, f.len(d::T_SMALL), lx, base, paint_a(d::TEXT, d::TEXT_DIM), link);
+    text(ui, f, Face::Regular, f.len(d::T_SMALL * TYPE_BOOST), lx, base, paint_a(d::TEXT, d::TEXT_DIM), link);
     chevron_right(ui, f, f.x(d::RIGHT) - f.wid(12.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
-    let link_h = f.len(d::T_SMALL);
+    let link_h = f.len(d::T_SMALL * TYPE_BOOST);
     hit(hits, [lx, base - link_h, lw + f.wid(20.0), link_h * 1.35], Act::NewsAll);
 
     let cards = [
@@ -878,8 +883,8 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 
         let dot = f.len(6.5);
         ui.rounded(r[0] + f.wid(17.0) - dot, r[1] + f.len(17.0) - dot, dot * 2.0, dot * 2.0, dot, paint(d::LIVE));
-        text(ui, f, Face::Medium, f.len(18.0), r[0] + f.wid(22.0), r[1] + f.len(107.0), paint(d::TEXT), title);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(22.0), r[1] + f.len(131.0),
+        text(ui, f, Face::Medium, f.len(34.2), r[0] + f.wid(22.0), r[1] + f.len(107.0), paint(d::TEXT), title);
+        text(ui, f, Face::Regular, f.len(28.5), r[0] + f.wid(22.0), r[1] + f.len(131.0),
             paint_a(d::TEXT, d::TEXT_DIM), sub);
 
         let cx = r[0] + r[2] - f.wid(28.0);
@@ -897,20 +902,20 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 /// The page heading: title, subtitle and one action button. Returns the button's rectangle so the
 /// page can give it its own action instead of the generic one.
 fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str) -> Option<[f32; 4]> {
-    text(ui, f, Face::SemiBold, f.len(44.0), f.x(d::LEFT), f.y(123.0), paint(d::TEXT), title);
+    text(ui, f, Face::SemiBold, f.len(83.6), f.x(d::LEFT), f.y(206.0), paint(d::TEXT), title);
     if !subtitle.is_empty() {
-        text(ui, f, Face::Regular, f.len(d::T_BODY), f.x(d::LEFT), f.y(151.0),
+        text(ui, f, Face::Regular, f.len(d::T_BODY * TYPE_BOOST), f.x(d::LEFT), f.y(258.0),
             paint_a(d::TEXT, d::TEXT_DIM), subtitle);
     }
     if !action.is_empty() {
-        let bw = f.wid(150.0);
-        let bh = f.len(50.0);
+        let bw = f.wid(260.0);
+        let bh = f.len(80.0);
         let bx = f.x(d::RIGHT) - bw;
-        let by = f.y(79.0);
+        let by = f.y(140.0);
         ui.rounded(bx, by, bw, bh, f.len(12.0), paint_a(d::ACCENT, d::ACCENT_WASH));
         ui.border(bx, by, bw, bh, f.len(12.0), paint(d::ACCENT));
-        let lw = ui.measure(Face::Medium, f.len(18.0), action);
-        text(ui, f, Face::Medium, f.len(18.0), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0), paint(d::ACCENT), action);
+        let lw = ui.measure(Face::Medium, f.len(34.2), action);
+        text(ui, f, Face::Medium, f.len(34.2), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0), paint(d::ACCENT), action);
         return Some([bx, by, bw, bh]);
     }
     None
@@ -976,9 +981,9 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         if i > 0 {
             row_rule(ui, f, r);
         }
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
+        text(ui, f, Face::Medium, f.len(38.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
             paint(d::TEXT), &row.name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Regular, f.len(28.5), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.note);
         // No switch: per-mod enable/disable needs the client to record the flag first, and a switch
         // that cannot be turned off would be a control that lies. The row says what is installed.
@@ -987,8 +992,8 @@ fn draw_mods(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             let bx = r[0] + r[2] - f.wid(26.0) - bw;
             let by = r[1] + (r[3] - f.len(34.0)) / 2.0;
             ui.rounded(bx, by, bw, f.len(34.0), f.len(9.0), paint_a(d::TEXT, 0.10));
-            let blw = ui.measure(Face::Medium, f.len(14.0), badge);
-            text(ui, f, Face::Medium, f.len(14.0), bx + (bw - blw) / 2.0, by + f.len(22.0),
+            let blw = ui.measure(Face::Medium, f.len(26.6), badge);
+            text(ui, f, Face::Medium, f.len(26.6), bx + (bw - blw) / 2.0, by + f.len(22.0),
                 paint_a(d::TEXT, d::TEXT_DIM), badge);
         }
         hit_capped(hits, r, Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
@@ -1030,12 +1035,12 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let ay = r[1] + (r[3] - side) / 2.0;
         ui.rounded(ax, ay, side, side, f.len(11.0), paint(row.tint));
         let letter = row.name.chars().next().unwrap_or('?').to_uppercase().to_string();
-        let lw = ui.measure(Face::SemiBold, f.len(20.0), &letter);
-        text(ui, f, Face::SemiBold, f.len(20.0), ax + (side - lw) / 2.0, ay + side / 2.0 + f.len(7.0),
+        let lw = ui.measure(Face::SemiBold, f.len(38.0), &letter);
+        text(ui, f, Face::SemiBold, f.len(38.0), ax + (side - lw) / 2.0, ay + side / 2.0 + f.len(7.0),
             rgb(0x0B0F16), &letter);
-        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0),
+        text(ui, f, Face::Medium, f.len(38.0), ax + side + f.wid(18.0), r[1] + f.len(34.0),
             paint(d::TEXT), &row.name);
-        text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Regular, f.len(28.5), ax + side + f.wid(18.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.note);
 
         // The first instance is the one the Play pill starts, so its Play reads as the live one.
@@ -1048,16 +1053,16 @@ fn draw_instances(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             let bw = f.wid(140.0);
             let bx = px - f.wid(12.0) - bw;
             ui.rounded(bx, py, bw, play_h, f.len(9.0), paint_a(d::TEXT, 0.10));
-            let blw = ui.measure(Face::Medium, f.len(14.0), badge);
-            text(ui, f, Face::Medium, f.len(14.0), bx + (bw - blw) / 2.0, py + play_h / 2.0 + f.len(5.0),
+            let blw = ui.measure(Face::Medium, f.len(26.6), badge);
+            text(ui, f, Face::Medium, f.len(26.6), bx + (bw - blw) / 2.0, py + play_h / 2.0 + f.len(5.0),
                 paint_a(d::TEXT, d::TEXT_DIM), badge);
         }
         let fill = if is_default { paint(d::CONNECT) } else { paint_a(d::TEXT, 0.14) };
         ui.rounded(px, py, play_w, play_h, f.len(9.0), fill);
         let ink = if is_default { rgb(0x0B0F16) } else { paint(d::TEXT) };
         let label = "Play";
-        let lw2 = ui.measure(Face::Medium, f.len(17.0), label);
-        text(ui, f, Face::Medium, f.len(17.0), px + (play_w - lw2) / 2.0, py + play_h / 2.0 + f.len(6.0), ink, label);
+        let lw2 = ui.measure(Face::Medium, f.len(32.3), label);
+        text(ui, f, Face::Medium, f.len(32.3), px + (play_w - lw2) / 2.0, py + play_h / 2.0 + f.len(6.0), ink, label);
         hit_capped(hits, [px, py, play_w, play_h], Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }
     ui.set_clip(None);
@@ -1076,21 +1081,21 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         hit(hits, rect, Act::SignOut);
     }
 
-    let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, 219.0);
+    let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, 320.0);
     ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
     ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
 
-    let side = f.len(68.0);
+    let side = f.len(120.0);
     let ax = r[0] + f.wid(30.0);
-    let ay = r[1] + f.len(26.0);
+    let ay = r[1] + f.len(30.0);
     ui.rounded(ax, ay, side, side, f.len(16.0), rgb(0x4A90D9));
     let initial = view.account.chars().next().unwrap_or('R').to_uppercase().to_string();
-    let iw = ui.measure(Face::SemiBold, f.len(30.0), &initial);
-    text(ui, f, Face::SemiBold, f.len(30.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(10.0),
+    let iw = ui.measure(Face::SemiBold, f.len(57.0), &initial);
+    text(ui, f, Face::SemiBold, f.len(57.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(10.0),
         rgb(0xF7F9FC), &initial);
-    text(ui, f, Face::SemiBold, f.len(26.0), ax + side + f.wid(22.0), r[1] + f.len(58.0),
+    text(ui, f, Face::SemiBold, f.len(49.4), ax + side + f.wid(22.0), r[1] + f.len(90.0),
         paint(d::TEXT), view.account);
-    text(ui, f, Face::Regular, f.len(16.0), ax + side + f.wid(22.0), r[1] + f.len(84.0),
+    text(ui, f, Face::Regular, f.len(30.4), ax + side + f.wid(22.0), r[1] + f.len(146.0),
         paint_a(d::TEXT, d::TEXT_DIM),
         &format!("Rimefell Client {}", crate::ha_launcher::backend::VERSION));
 
@@ -1106,9 +1111,9 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         (view.account, "ACCOUNT"),
     ];
     for (i, (value, label)) in stats.iter().enumerate() {
-        let sx = r[0] + f.wid(30.0) + i as f32 * f.wid(108.0);
-        text(ui, f, Face::SemiBold, f.len(22.0), sx, r[1] + f.len(160.0), paint(d::TEXT), value);
-        text(ui, f, Face::Medium, f.len(12.0), sx, r[1] + f.len(184.0),
+        let sx = r[0] + f.wid(30.0) + i as f32 * f.wid(330.0);
+        text(ui, f, Face::SemiBold, f.len(41.8), sx, r[1] + f.len(232.0), paint(d::TEXT), value);
+        text(ui, f, Face::Medium, f.len(22.8), sx, r[1] + f.len(282.0),
             paint_a(d::TEXT, d::TEXT_FAINT), label);
     }
 }
@@ -1139,16 +1144,16 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
             // No picture for this server: a lettered tile rather than an empty square.
             ui.rounded(ax, ay, side, side, f.len(11.0), paint(d::CARD_BOTTOM));
             let initial = row.name.chars().next().unwrap_or('?').to_uppercase().to_string();
-            let iw = ui.measure(Face::SemiBold, f.len(19.0), &initial);
-            text(ui, f, Face::SemiBold, f.len(19.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(7.0),
+            let iw = ui.measure(Face::SemiBold, f.len(36.1), &initial);
+            text(ui, f, Face::SemiBold, f.len(36.1), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(7.0),
                 paint(d::CONNECT), &initial);
         }
-        text(ui, f, Face::Medium, f.len(20.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), &row.name);
-        text(ui, f, Face::Regular, f.len(15.0), ax + side + f.wid(18.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Medium, f.len(38.0), ax + side + f.wid(18.0), r[1] + f.len(34.0), paint(d::TEXT), &row.name);
+        text(ui, f, Face::Regular, f.len(28.5), ax + side + f.wid(18.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), &row.ip);
         let count = row.count();
-        let cw = ui.measure(Face::Regular, f.len(16.0), &count);
-        text(ui, f, Face::Regular, f.len(16.0), r[0] + r[2] - f.len(180.0) - cw, r[1] + f.len(45.0),
+        let cw = ui.measure(Face::Regular, f.len(30.4), &count);
+        text(ui, f, Face::Regular, f.len(30.4), r[0] + r[2] - f.len(180.0) - cw, r[1] + f.len(45.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
         // Connect copies the address: see the panel above.
         let pw = f.wid(120.0);
@@ -1156,8 +1161,8 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
         let px = r[0] + r[2] - f.wid(30.0) - pw;
         let py = r[1] + (r[3] - ph) / 2.0;
         ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
-        let lw = ui.measure(Face::Medium, f.len(16.0), "Connect");
-        text(ui, f, Face::Medium, f.len(16.0), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Connect");
+        let lw = ui.measure(Face::Medium, f.len(30.4), "Connect");
+        text(ui, f, Face::Medium, f.len(30.4), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Connect");
         // Rows sit ROW_H apart, so that is the most the tap floor can grow to.
         hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(ROW_H));
     }
@@ -1192,8 +1197,8 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let _ = glyph_kind;
         ui.fill(r[0] + f.wid(170.0), r[1] + f.len(30.0), f.rule(), r[3] - f.len(60.0),
             paint_a(d::TEXT, d::HAIRLINE));
-        text(ui, f, Face::Medium, f.len(22.0), r[0] + f.wid(201.0), r[1] + f.len(59.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.wid(201.0), r[1] + f.len(85.0),
+        text(ui, f, Face::Medium, f.len(41.8), r[0] + f.wid(201.0), r[1] + f.len(59.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(30.4), r[0] + f.wid(201.0), r[1] + f.len(85.0),
             paint_a(d::TEXT, d::TEXT_DIM), note);
         hit(hits, r, Act::SettingsCard(i));
     }
@@ -1207,8 +1212,8 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let by = f.y(d::DESIGN_H - 64.0 + 12.0);
         ui.rounded(bx, by, bw, bh, f.len(12.0), paint_a(d::TEXT, d::TILE_FILL));
         ui.border(bx, by, bw, bh, f.len(12.0), paint_a(d::TEXT, d::TILE_LINE));
-        let lw = ui.measure(Face::Medium, f.len(17.0), label);
-        text(ui, f, Face::Medium, f.len(17.0), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0),
+        let lw = ui.measure(Face::Medium, f.len(32.3), label);
+        text(ui, f, Face::Medium, f.len(32.3), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), label);
         hit(hits, [bx, by, bw, bh], Act::Footer(i));
         bx -= f.wid(10.0);
@@ -1246,8 +1251,8 @@ fn draw_help(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         rows_plate(ui, f, TOPICS.len());
         for (i, (name, note, _)) in TOPICS.iter().enumerate() {
             let r = row_rect(f, i);
-            text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-            text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+            text(ui, f, Face::Medium, f.len(38.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+            text(ui, f, Face::Regular, f.len(28.5), r[0] + f.wid(26.0), r[1] + f.len(57.0),
                 paint_a(d::TEXT, d::TEXT_FAINT), note);
             chevron_right(ui, f, r[0] + r[2] - f.wid(30.0), r[1] + r[3] / 2.0, paint_a(d::TEXT, d::TEXT_DIM));
             hit(hits, r, Act::HelpTopic(i + 1));
@@ -1259,11 +1264,11 @@ fn draw_help(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let back = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H);
     ui.rounded(back[0], back[1], back[2], back[3], f.len(18.0), paint(d::CARD_TOP));
     ui.border(back[0], back[1], back[2], back[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
-    text(ui, f, Face::Medium, f.len(20.0), back[0] + f.wid(26.0), back[1] + f.len(46.0), paint(d::ACCENT), "< All topics");
+    text(ui, f, Face::Medium, f.len(38.0), back[0] + f.wid(26.0), back[1] + f.len(46.0), paint(d::ACCENT), "< All topics");
     hit(hits, back, Act::HelpTopic(0));
     // The answer, wrapped to the page width.
     let text_rect = f.rect(d::LEFT, ROW_TOP + ROW_H + 24.0, d::RIGHT - d::LEFT, 200.0);
-    let size = f.len(d::T_BODY);
+    let size = f.len(d::T_BODY * TYPE_BOOST);
     let mut y = text_rect[1] + f.len(24.0);
     for line in wrap_lines(ui, Face::Regular, size, body, text_rect[2] - f.wid(40.0)) {
         text(ui, f, Face::Regular, size, text_rect[0] + f.wid(20.0), y, paint_a(d::TEXT, 0.86), &line);
@@ -1298,13 +1303,13 @@ fn card(ui: &mut Ui, f: &Frame, r: [f32; 4], title: &str, note: &str, swatch: Op
     if let Some(colour) = swatch {
         let side = f.len(96.0);
         ui.rounded(r[0] + f.wid(26.0), r[1] + f.len(24.0), side, side, f.len(16.0), paint(colour));
-        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.wid(26.0), r[1] + side + f.len(52.0),
+        text(ui, f, Face::Medium, f.len(39.9), r[0] + f.wid(26.0), r[1] + side + f.len(52.0),
             paint(d::TEXT), title);
-        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.wid(26.0), r[1] + side + f.len(78.0),
+        text(ui, f, Face::Regular, f.len(30.4), r[0] + f.wid(26.0), r[1] + side + f.len(78.0),
             paint_a(d::TEXT, d::TEXT_DIM), note);
     } else {
-        text(ui, f, Face::Medium, f.len(21.0), r[0] + f.wid(26.0), r[1] + f.len(102.0), paint(d::TEXT), title);
-        text(ui, f, Face::Regular, f.len(16.0), r[0] + f.wid(26.0), r[1] + f.len(132.0),
+        text(ui, f, Face::Medium, f.len(39.9), r[0] + f.wid(26.0), r[1] + f.len(102.0), paint(d::TEXT), title);
+        text(ui, f, Face::Regular, f.len(30.4), r[0] + f.wid(26.0), r[1] + f.len(158.0),
             paint_a(d::TEXT, d::TEXT_DIM), note);
     }
 }
@@ -1383,9 +1388,9 @@ fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         if i > 0 {
             row_rule(ui, f, r);
         }
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
+        text(ui, f, Face::Medium, f.len(38.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
             paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+        text(ui, f, Face::Regular, f.len(28.5), r[0] + f.wid(26.0), r[1] + f.len(57.0),
             paint_a(d::TEXT, d::TEXT_FAINT), "In the game's screenshots folder");
         hit_capped(hits, r, Act::Row(i), MIN_TAP_DP, f.len(ROW_H));
     }
@@ -1393,11 +1398,11 @@ fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 /// The row height and where the first row starts, in design pixels, for every list page.
-const ROW_H: f32 = 78.0;
+const ROW_H: f32 = 140.0;
 /// How many rows of a list fit on a page at the design's row height: ROW_TOP plus this many rows
 /// still ends inside the 1080 design height, and anything longer scrolls.
-const LIST_ROWS: usize = 9;
-const ROW_TOP: f32 = 186.0;
+const LIST_ROWS: usize = 5;
+const ROW_TOP: f32 = 290.0;
 
 // ---------------------------------------------------------------------------------------------
 // Pieces
