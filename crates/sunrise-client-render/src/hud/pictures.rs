@@ -20,10 +20,11 @@ pub struct Picture {
 #[derive(Default)]
 pub(super) struct Cache {
     roots: Vec<crate::resource_source::ResourceSource>,
-    /// Pictures a caller registered by hand ([`HudAtlas::put_picture`]), held strongly for the life
-    /// of this cache: `entries` keeps only weak references, so without this the texture would be
-    /// released between frames. Cleared with the rest when the atlas is rebuilt.
-    held: Vec<Arc<Picture>>,
+    /// Pictures a caller registered by hand ([`HudAtlas::put_picture`]), by name, held strongly for
+    /// the life of this cache: `entries` keeps only weak references, so without this the texture
+    /// would be released between frames. Registering a name again replaces its picture here rather
+    /// than keeping both. Cleared with the rest when the atlas is rebuilt.
+    held: Vec<(String, Arc<Picture>)>,
     entries: HashMap<String, Option<Weak<Picture>>>,
     /// By namespace, then path: looked up by `&str` every frame without building a key.
     textures: HashMap<String, HashMap<String, Arc<Picture>>>,
@@ -186,8 +187,10 @@ impl HudAtlas {
         });
         let mut cache = self.pictures.lock().unwrap();
         cache.entries.insert(name.to_owned(), Some(Arc::downgrade(&picture)));
-        cache.held.retain(|held| held.id != picture.id);
-        cache.held.push(picture.clone());
+        // One picture per name: a re-register (a rebuilt atlas, a changed asset) replaces it instead
+        // of leaving the old one held and uploaded.
+        cache.held.retain(|(held_name, _)| held_name != name);
+        cache.held.push((name.to_owned(), picture.clone()));
         picture
     }
     /// Whether a picture is registered under `name`. A weak entry that has already been dropped
