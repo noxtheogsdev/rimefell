@@ -3808,8 +3808,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         );
 
         let scale_in = 0.94 + 0.06 * self.anim.modal_anim.clamp(0.0, 1.0);
-        let mw = ((w - 44.0).min(640.0) * scale_in).max(280.0);
-        let mh = ((h - 36.0).min(385.0) * scale_in).max(230.0);
+        // scale_in opens the panel; a floor on the size kept it larger than a short surface.
+        let mw = (w - 44.0).min(640.0) * scale_in;
+        let mh = (h - 36.0).min(385.0) * scale_in;
         let mx = (w - mw) * 0.5;
         let my = (h - mh) * 0.5;
 
@@ -4263,8 +4264,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             crate::ha_launcher::client::hud::rgba(4, 6, 14, (198.0 * modal_t) as u8),
         );
 
-        let mw = (w - 28.0).clamp(320.0, 560.0);
-        let mh = (h - 24.0).clamp(248.0, 356.0);
+        // The panel never exceeds the surface: a floor of 320x248 pushed it past both edges on a
+        // narrow or short surface.
+        let mw = (w - 28.0).min(560.0);
+        let mh = (h - 24.0).min(356.0);
         let mx = (w - mw) * 0.5;
         let my = (h - mh) * 0.5 + (1.0 - modal_t) * 10.0;
 
@@ -4282,13 +4285,26 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         // Header icon & title
         ui.rounded(mx + 18.0, my + 14.0, 36.0, 36.0, 11.0, my3_accent_soft());
         ui.icon(Icon::Terminal, mx + 27.0, my + 23.0, 18.0, my3_accent());
+        let head_max = (mw - 64.0 - 18.0).max(60.0);
+        let fitted_head = ui.fit_text(
+            Face::SemiBold,
+            17.0,
+            "Diagnostics & Runtime Health Summary",
+            head_max,
+        );
         ui.text(
             Face::SemiBold,
             17.0,
             mx + 64.0,
             my + 13.0,
             my3_text(),
-            "Diagnostics & Runtime Health Summary",
+            &fitted_head,
+        );
+        let fitted_head_sub = ui.fit_text(
+            Face::Regular,
+            11.5,
+            "Live renderer pipeline, profile state, error log & telemetry status",
+            head_max,
         );
         ui.text(
             Face::Regular,
@@ -4296,7 +4312,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             mx + 64.0,
             my + 33.0,
             my3_muted(),
-            "Live renderer pipeline, profile state, error log & telemetry status",
+            &fitted_head_sub,
         );
 
         ui.rounded(mx + 16.0, my + 58.0, mw - 32.0, 1.0, 0.0, my3_border());
@@ -4471,13 +4487,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
     ) {
         let cat = self.catalog.settings_category;
         if cat == SettingsCategory::Overview {
+            let fitted_settings = ui.fit_text(Face::SemiBold, 20.0, "Settings", content_w);
             ui.text(
                 Face::SemiBold,
                 20.0,
                 content_x,
                 62.0 + slide_y,
                 my3_text(),
-                "Settings",
+                &fitted_settings,
             );
 
             let cards: [(Icon, &str, &str, Action); 6] = [
@@ -4522,13 +4539,19 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             let grid_top = 98.0 + slide_y;
             let gap_x = 14.0;
             let gap_y = 12.0;
-            let cols = if compact { 1 } else { 2 };
-            let card_w = if cols == 2 {
-                (content_w - gap_x) * 0.5
+            // The grid's columns follow the width the content box has: one on a phone, two once two
+            // cards are readable, three on a tablet where two would leave the row half empty.
+            let cols = if content_w >= 760.0 {
+                3
+            } else if content_w >= 430.0 {
+                2
             } else {
-                content_w
+                1
             };
-            let card_h = ((h - grid_top - 52.0 - gap_y * 2.0) / 3.0).clamp(68.0, 92.0);
+            let card_w = (content_w - gap_x * (cols as f32 - 1.0)) / cols as f32;
+            let rows = (cards.len() + cols - 1) / cols;
+            let card_h =
+                ((h - grid_top - 52.0 - gap_y * (rows as f32 - 1.0)) / rows as f32).clamp(68.0, 92.0);
 
             for (idx, (icon, title, subtitle, action)) in cards.into_iter().enumerate() {
                 let col = idx % cols;
