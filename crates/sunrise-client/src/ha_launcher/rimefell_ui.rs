@@ -914,6 +914,9 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
 /// state, and reading them three times per frame was work for nothing.
 struct HomeData {
     version: String,
+    /// How many mods this profile has installed: the one figure about the profile the launcher
+    /// really measures, so the third chip carries a real number.
+    mods: usize,
     /// Name, note and tint of each profile, as the launcher reports them.
     profiles: Vec<(String, String, u32)>,
     selected: usize,
@@ -922,8 +925,9 @@ struct HomeData {
 
 impl HomeData {
     fn read(view: &View<'_>) -> Self {
-        let (instances, _mods) = lists();
+        let (instances, mods) = lists();
         Self {
+            mods: mods.len(),
             // The game version this build runs, from the one place the launcher states it. It used
             // to say Unknown while the launcher knew perfectly well which version it targets.
             version: crate::ha_launcher::browser::GAME.to_string(),
@@ -1201,12 +1205,13 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
     } else {
         view.profile.trim().to_string()
     };
-    // The RAM figure the board shows has no source in the launcher: nothing here allocates memory, so
-    // the chip says so instead of printing a number that is not true.
+    // The board's third chip is Allocated RAM, and the launcher has no such figure: nothing in it
+    // allocates memory. Rather than print "Not set" on a first run, the chip reports the one number
+    // about this profile the launcher really measures - how many mods are installed in it.
     let chips: [(&str, String); 3] = [
         ("Latest Version", data.version.clone()),
         ("Current Profile", profile),
-        ("Allocated RAM", "Not set".to_string()),
+        ("Mods in this profile", format!("{}", data.mods)),
     ];
     for (i, (label, value)) in chips.iter().enumerate() {
         let x = d::H2_CHIP_W.mul_add(i as f32, d::H2_CHIP_GAP.mul_add(i as f32, d::H2_NEWS_X));
