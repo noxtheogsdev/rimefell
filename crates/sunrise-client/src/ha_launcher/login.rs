@@ -4,26 +4,35 @@ use crate::ha_launcher::account::{self, Account, Accounts, Secrets, SignIn, Sign
 use crate::ha_launcher::client::ui_theme::{Face, Icon, Ui, color};
 use crate::ha_launcher::skin_head::AvatarHead as _;
 
+// The account sheet draws on top of the Rimefell shell, so its palette is the shell's: the client's
+// own theme colours read as a second app behind the new screen. Only the colours change; every size
+// and position below is the one the sheet was laid out with.
+use crate::ha_launcher::rimefell_design as shell;
+
+fn shell_alpha(a: u8) -> u32 {
+    crate::ha_launcher::client::hud::rgba(255, 255, 255, a)
+}
+
 fn login_surface() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().surface
+    shell::H2_PANEL
 }
 fn login_surface_high() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().surface_bright
+    shell::H2_FIELD
 }
 fn login_border() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().border
+    shell_alpha(22)
 }
 fn login_text() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().text_primary
+    shell::TEXT
 }
 fn login_muted() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().text_muted
+    shell_alpha(140)
 }
 fn login_accent() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().accent
+    shell::H2_VIOLET
 }
 fn login_accent_soft() -> u32 {
-    crate::ha_launcher::client::ui_theme::active_theme().accent_soft
+    crate::ha_launcher::client::hud::rgba(124, 77, 255, 40)
 }
 
 pub(super) struct Login {
