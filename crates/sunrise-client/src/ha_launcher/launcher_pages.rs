@@ -703,7 +703,9 @@ fn draw_setting_card(
         ui.border(x, y + 6.0, w, h - 10.0, 16.0, my3_border());
         ui.rounded(x + 12.0, y + 13.0, 34.0, 34.0, 11.0, my3_accent_soft());
         ui.icon(icon, x + 20.0, y + 21.0, 18.0, my3_accent());
-        let text_max = (w - 170.0).max(90.0);
+        // The section chip takes its width first; the title and subtitle are fitted into the rest.
+        let chip_w = (ui.measure(Face::SemiBold, 10.5, badge) + 22.0).clamp(64.0, 124.0);
+        let text_max = (w - 56.0 - chip_w - 24.0).max(60.0);
         let fitted_title = ui.fit_text(Face::SemiBold, 13.5, title, text_max);
         ui.text(
             Face::SemiBold,
@@ -722,7 +724,6 @@ fn draw_setting_card(
             my3_muted(),
             &fitted_sub,
         );
-        let chip_w = (ui.measure(Face::SemiBold, 10.5, badge) + 22.0).clamp(64.0, 124.0);
         let chip_x = x + w - chip_w - 14.0;
         let chip_y = y + (h - 24.0) * 0.5 + 1.0;
         ui.rounded(chip_x, chip_y, chip_w, 24.0, 12.0, my3_accent_soft());
@@ -766,7 +767,18 @@ fn draw_setting_card(
         );
     }
 
-    let text_max = (w - 236.0).max(90.0);
+    // The right-hand control takes its width first and the text column gets what is left. A fixed
+    // 236 dp reservation used to leave a button-sized gap beside every toggle, and on a narrow card
+    // it let the title run under the control.
+    let ctrl_w = match &right_control {
+        SettingControl::Toggle(..) => 122.0,
+        SettingControl::Button(..) => 176.0f32.min(w * 0.44) + 14.0,
+        SettingControl::TextField { .. } => 186.0f32.min(w * 0.46) + 14.0,
+        SettingControl::Stepper(..) => 186.0,
+        SettingControl::Slider { .. } => 206.0,
+        SettingControl::SectionHeader(..) => 122.0,
+    };
+    let text_max = (w - 16.0 - ctrl_w - 10.0).max(60.0);
     let fitted_title = ui.fit_text(Face::SemiBold, 15.0, title, text_max);
     ui.text(
         Face::SemiBold,
