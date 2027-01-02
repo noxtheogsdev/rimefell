@@ -37,6 +37,13 @@ thread_local! {
     static SLIDER_TRACK_TARGETS: std::cell::RefCell<Vec<([f32; 4], Action, f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Clears the shell's cached lists so the next frame reads them again. Called whenever a profile is
+/// created, switched, renamed or deleted, and whenever a mod is installed or removed: a list that
+/// lags two seconds behind the tap reads as a launcher that ignored it.
+pub(crate) fn invalidate_shell_lists() {
+    SHELL_LISTS.with(|c| *c.borrow_mut() = None);
+}
+
 /// Centralized dynamic theme accessors backed by `crate::ha_launcher::client::ui_theme::active_theme()`.
 #[inline]
 fn my3_bg() -> u32 {
@@ -6159,6 +6166,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         self.catalog.config.profile = profile;
         self.catalog.config.save(&self.home)?;
         self.catalog.refresh(&self.home);
+        invalidate_shell_lists();
         crate::ha_launcher::display::migrate_preferences(&self.catalog.config, &self.home);
         self.configure_screen();
         Ok(())

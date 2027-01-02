@@ -1061,7 +1061,12 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
         let value_fit = ui.fit_text(Face::SemiBold, f.len(17.0), value, r[2] - (lx - r[0]) - f.wid(44.0));
         text(ui, f, Face::SemiBold, f.len(17.0), lx, r[1] + f.len(46.0), paint(d::TEXT), &value_fit);
         chevron_down(ui, f, r[0] + r[2] - f.wid(28.0), r[1] + r[3] * 0.5 - f.len(5.0), paint_a(d::TEXT, 0.55));
-        hit(hits, r, Act::Chip(i));
+        // Only the profile chip has a list to open. The other two report a value nothing in this
+        // build can change, so they take no tap: a control that opens onto one useless row is worse
+        // than one that does nothing.
+        if i == 1 {
+            hit(hits, r, Act::Chip(i));
+        }
     }
 
     // The wide Play button. With no profile there is nothing to start, so it draws its disabled face
@@ -1090,7 +1095,12 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
 /// The open chip's list. It is a selection control: each row is its own action, the selected row is
 /// marked, a long list is capped and scrolls, and it draws after the panels so nothing covers it.
 fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
-    let dt = frame_dt();
+    // Only the profile chip opens. Even if an index were set for another chip, there is no list to
+    // draw for it.
+    if chip_closing() != Some(1) {
+        return;
+    }
+    let dt = dt_this_frame();
     let open_now = open_chip();
     let anim = CHIP_ANIM.with(|a| {
         let next = approach(a.get(), if open_now.is_some() { 1.0 } else { 0.0 }, dt, 16.0);
@@ -1601,11 +1611,16 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let side = f.len(120.0);
     let ax = r[0] + f.wid(30.0);
     let ay = r[1] + f.len(30.0);
-    ui.rounded(ax, ay, side, side, f.len(16.0), rgb(0x4A90D9));
-    let initial = view.account.chars().next().unwrap_or('R').to_uppercase().to_string();
-    let iw = ui.measure(Face::SemiBold, f.len(57.0), &initial);
-    text(ui, f, Face::SemiBold, f.len(57.0), ax + (side - iw) / 2.0, ay + side / 2.0 + f.len(10.0),
-        rgb(0xF7F9FC), &initial);
+    ui.rounded(ax, ay, side, side, f.len(16.0), paint_a(d::TEXT, 0.06));
+    {
+        // The player's own head, the same drawing the rail's account tile uses. With no name there
+        // is no head to draw, so the tile stays empty rather than showing an invented letter.
+        use crate::ha_launcher::skin_head::AvatarHead as _;
+        let name = view.account.trim();
+        if !name.is_empty() {
+            ui.avatar_head_2d(ax, ay, side, name);
+        }
+    }
     text(ui, f, Face::SemiBold, f.len(49.4), ax + side + f.wid(22.0), r[1] + f.len(90.0),
         paint(d::TEXT), view.account);
     text(ui, f, Face::Regular, f.len(30.4), ax + side + f.wid(22.0), r[1] + f.len(146.0),
