@@ -212,6 +212,31 @@ fn screenshots() -> Vec<String> {
     SHOTS.with(|s| s.borrow().clone())
 }
 
+thread_local! {
+    /// The control the finger is holding down. The app sets it on touch-down and clears it on
+    /// release, so a press is drawn on the frame it happens rather than after the tap completes.
+    static PRESSED: std::cell::RefCell<Option<Act>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Tells the shell which control is held down right now, so it can draw its pressed state.
+pub fn set_pressed(control: Option<Act>) {
+    PRESSED.with(|p| *p.borrow_mut() = control);
+}
+
+fn pressed_control() -> Option<Act> {
+    PRESSED.with(|p| *p.borrow())
+}
+
+thread_local! {
+    /// Which Help topic is open: 0 is the list, 1..4 are the topics.
+    static HELP_TOPIC: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Opens a Help topic; 0 goes back to the list.
+pub fn set_help_topic(topic: usize) {
+    HELP_TOPIC.with(|t| t.set(topic));
+}
+
 /// Move the active page's list by `dy` dp. Dragging up is positive, the same sense the rest of the
 /// launcher's lists use.
 pub fn scroll_by(page: usize, dy: f32) {
@@ -409,12 +434,17 @@ pub enum Act {
     Footer(usize),
     /// "Sign out" on the profile.
     SignOut,
+    /// Open a Help topic by index; 0 returns to the list.
+    HelpTopic(usize),
 }
 
 /// One drawn control: where it is, in the client's dp, and what it does.
 #[derive(Clone, Copy, Debug)]
 pub struct Hit {
+    /// The tap target: the drawn rect grown to the tap floor.
     pub rect: [f32; 4],
+    /// Where the control is actually drawn, for the pressed plate.
+    pub drawn: [f32; 4],
     pub act: Act,
 }
 
@@ -438,6 +468,7 @@ fn push_hit(hits: &mut Vec<Hit>, rect: [f32; 4], act: Act, floor_w: f32, floor_h
     let (w, h) = (rect[2].max(floor_w), rect[3].max(floor_h));
     hits.push(Hit {
         rect: [rect[0] - (w - rect[2]) * 0.5, rect[1] - (h - rect[3]) * 0.5, w, h],
+        drawn: rect,
         act,
     });
 }
@@ -490,6 +521,16 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
             debug_assert!(other < RAIL.len(), "rail item {other} has no page");
             draw_home(ui, &f, view, &mut hits)
         }
+    }
+    // The held control's pressed state, drawn last so nothing covers it: a wash and an outline on
+    // the control's own rectangle, so the press is visible on the frame the finger lands.
+    if let Some(act) = pressed_control()
+        && let Some(h) = hits.iter().find(|h| h.act == act)
+    {
+        let r = h.drawn;
+        let radius = (r[3] * 0.5).min(f.len(22.0));
+        ui.rounded(r[0], r[1], r[2], r[3], radius, paint_a(d::ACCENT, 0.22));
+        ui.border(r[0], r[1], r[2], r[3], radius, paint(d::ACCENT));
     }
     if let Some(status) = view.status {
         toast(ui, &f, status);
@@ -737,18 +778,9 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         text(ui, f, Face::Regular, f.len(d::T_TINY), f.x(d::PANEL_X + 404.0) - cw, cy + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
 
-        let pw = f.wid(100.0);
-        let ph = f.len(36.0);
-        let px = f.x(d::RIGHT) - f.wid(30.0) - pw;
-        let py = cy - ph / 2.0;
-        ui.border(px, py, pw, ph, f.len(9.0), paint(d::CONNECT));
-        let label = "Connect";
-        let lw2 = ui.measure(Face::Medium, f.len(d::T_TINY), label);
-        text(ui, f, Face::Medium, f.len(d::T_TINY), px + (pw - lw2) / 2.0, py + ph / 2.0 + f.len(5.0),
-            paint(d::CONNECT), label);
-        // The panel's rows are 54 design px apart, so the tap floor is the pitch: any taller and
-        // the row below would take the tap.
-        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(54.0));
+        // No Connect button: joining a server from the launcher is not implemented in this client,
+        // and a button that apologises is worse than no button. The row shows the server and its
+        // live count, which is what it can honestly show.
     }
     ui.set_clip(None);
 }
@@ -1073,15 +1105,7 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
         let cw = ui.measure(Face::Regular, f.len(16.0), &count);
         text(ui, f, Face::Regular, f.len(16.0), r[0] + r[2] - f.len(180.0) - cw, r[1] + f.len(45.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
-        let pw = f.wid(120.0);
-        let ph = f.len(38.0);
-        let px = r[0] + r[2] - f.wid(30.0) - pw;
-        let py = r[1] + (r[3] - ph) / 2.0;
-        ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
-        let lw = ui.measure(Face::Medium, f.len(16.0), "Connect");
-        text(ui, f, Face::Medium, f.len(16.0), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Connect");
-        // Rows sit ROW_H apart, so that is the most the tap floor can grow to.
-        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(ROW_H));
+        // No Connect button here either: see the panel above.
     }
     ui.set_clip(None);
 }
@@ -1138,21 +1162,79 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 fn draw_help(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    let _ = page_head(ui, f, "Help", "Guides and shortcuts", "");
-    let rows = [
-        ("Getting started", "Prepare the game files and launch for the first time"),
-        ("Controls", "Touch layout, controllers and the keyboard"),
-        ("Mods and packs", "Installing, updating and removing them"),
-        ("Problems", "Diagnostics, logs and what to send us"),
+    // Each topic carries the launcher's own instructions, so a tap opens the answer rather than a
+    // message saying the row is not wired.
+    const TOPICS: [(&str, &str, &str); 4] = [
+        (
+            "Getting started",
+            "Prepare the game files and launch for the first time",
+            "Sign in with a Microsoft account under Settings, or pick a name to play offline. The game prepares its files on its own setup screen the first time you press Launch. When the pill reads LAUNCH GAME the files are in place and Play starts the game.",
+        ),
+        (
+            "Controls",
+            "Touch layout, controllers and the keyboard",
+            "In game, open the pause menu and choose Controls to pick a touch layout, change button size and sensitivity, or use a controller. The launcher itself takes touch and a mouse wheel; drag a list to scroll it.",
+        ),
+        (
+            "Mods and packs",
+            "Installing, updating and removing them",
+            "Mods are installed and removed under Installed. The Mods page here lists what is installed in the profile that is open, with the launcher's own verdict on whether each mod works.",
+        ),
+        (
+            "Problems",
+            "Diagnostics, logs and what to send",
+            "If the game fails to start, the launcher keeps the error it was given. Open Settings, then Diagnostics, to see the last run's report and copy it.",
+        ),
     ];
-    rows_plate(ui, f, rows.len());
-    for (i, (name, note)) in rows.iter().enumerate() {
-        let r = row_rect(f, i);
-        text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
-            paint_a(d::TEXT, d::TEXT_FAINT), note);
-        hit(hits, r, Act::Row(i));
+    let topic = HELP_TOPIC.with(|t| t.get());
+    if topic == 0 || topic > TOPICS.len() {
+        let _ = page_head(ui, f, "Help", "Guides and shortcuts", "");
+        rows_plate(ui, f, TOPICS.len());
+        for (i, (name, note, _)) in TOPICS.iter().enumerate() {
+            let r = row_rect(f, i);
+            text(ui, f, Face::Medium, f.len(20.0), r[0] + f.wid(26.0), r[1] + f.len(34.0), paint(d::TEXT), name);
+            text(ui, f, Face::Regular, f.len(15.0), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+                paint_a(d::TEXT, d::TEXT_FAINT), note);
+            chevron_right(ui, f, r[0] + r[2] - f.wid(30.0), r[1] + r[3] / 2.0, paint_a(d::TEXT, d::TEXT_DIM));
+            hit(hits, r, Act::HelpTopic(i + 1));
+        }
+        return;
     }
+    let (title, subtitle, body) = TOPICS[topic - 1];
+    let _ = page_head(ui, f, title, subtitle, "");
+    let back = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, ROW_H);
+    ui.rounded(back[0], back[1], back[2], back[3], f.len(18.0), paint(d::CARD_TOP));
+    ui.border(back[0], back[1], back[2], back[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
+    text(ui, f, Face::Medium, f.len(20.0), back[0] + f.wid(26.0), back[1] + f.len(46.0), paint(d::ACCENT), "< All topics");
+    hit(hits, back, Act::HelpTopic(0));
+    // The answer, wrapped to the page width.
+    let text_rect = f.rect(d::LEFT, ROW_TOP + ROW_H + 24.0, d::RIGHT - d::LEFT, 200.0);
+    let size = f.len(d::T_BODY);
+    let mut y = text_rect[1] + f.len(24.0);
+    for line in wrap_lines(ui, Face::Regular, size, body, text_rect[2] - f.wid(40.0)) {
+        text(ui, f, Face::Regular, size, text_rect[0] + f.wid(20.0), y, paint_a(d::TEXT, 0.86), &line);
+        y += size * 1.45;
+    }
+}
+
+/// Splits `body` into lines that fit `max_w` at this face and size, so a paragraph reads as a block
+/// of text instead of running off the page.
+fn wrap_lines(ui: &Ui, face: Face, size: f32, body: &str, max_w: f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in body.split_whitespace() {
+        let candidate = if line.is_empty() { word.to_owned() } else { format!("{line} {word}") };
+        if ui.measure(face, size, &candidate) <= max_w || line.is_empty() {
+            line = candidate;
+        } else {
+            lines.push(std::mem::take(&mut line));
+            line = word.to_owned();
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
 }
 
 /// A card in the pages' shared grammar: a lit plate, a title, a note, and an optional swatch.

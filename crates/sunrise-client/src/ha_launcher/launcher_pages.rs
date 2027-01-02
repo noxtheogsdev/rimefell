@@ -6507,6 +6507,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     }
                     // The banner's launch pill is the launcher's own Play.
                     Act::Launch => self.action(events)?,
+                    Act::HelpTopic(topic) => {
+                        crate::ha_launcher::rimefell_ui::set_help_topic(topic);
+                    }
                     Act::CancelLaunch => {
                         // The tap is taken back before it reaches the game: nothing was started, so
                         // nothing is left running.
@@ -7535,6 +7538,22 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 } else {
                     ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
                     self.drag = Some(super::gesture::Drag::new(t.location.x, t.location.y));
+                    // A press shows on touch-down, not on release: the shell draws the held control's
+                    // pressed plate and outline from this, and the frame is asked for at once.
+                    let held = self
+                        .targets
+                        .iter()
+                        .rev()
+                        .find(|([x, y, w, h], _)| {
+                            (*x..*x + *w).contains(&px) && (*y..*y + *h).contains(&py)
+                        })
+                        .map(|(_, action)| *action);
+                    if let Some(Action::Rimefell(act)) = held {
+                        crate::ha_launcher::rimefell_ui::set_pressed(Some(act));
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                    }
                 }
             }
             TouchPhase::Moved => {
@@ -7546,6 +7565,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     if let Some(drag) = &mut self.drag {
                         let delta = drag.update(t.location.x, t.location.y, density_f64);
                         if drag.moved {
+                            crate::ha_launcher::rimefell_ui::set_pressed(None);
                             if let Some(news) = &mut self.news {
                                 news.scroll = (news.scroll + delta).max(0.0);
                             } else if let Some(chooser) = &mut self.chooser {
@@ -7570,6 +7590,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 }
             }
             TouchPhase::Ended => {
+                crate::ha_launcher::rimefell_ui::set_pressed(None);
                 if ACTIVE_SLIDER_DRAG.with(|c| c.take()).is_some() {
                     self.drag = None;
                 } else if self.drag.take().is_some_and(|drag| !drag.moved) {
@@ -7577,6 +7598,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 }
             }
             TouchPhase::Cancelled => {
+                crate::ha_launcher::rimefell_ui::set_pressed(None);
                 ACTIVE_SLIDER_DRAG.with(|c| c.set(None));
                 self.drag = None;
             }
