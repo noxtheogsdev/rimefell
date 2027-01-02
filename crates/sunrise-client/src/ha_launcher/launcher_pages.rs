@@ -7171,6 +7171,29 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                             crate::ha_launcher::rimefell_servers::refresh(true);
                             self.catalog.status = "Refreshing server counts…".into();
                         }
+                        // Instances: a profile is an instance in this launcher - its own saves,
+                        // mods and packs - so the heading opens the profile chooser, whose own
+                        // Create profile row is the real create path.
+                        2 => {
+                            self.catalog.status =
+                                "Create a profile to get a separate instance.".into();
+                            self.open_chooser(chooser::Kind::Profile);
+                        }
+                        // Screenshots: the game's own folder, in the system's file manager.
+                        6 => {
+                            crate::ha_launcher::platform::hide();
+                            let id = crate::ha_launcher::document_store::folder_id(
+                                self.catalog.config.profile,
+                                "screenshots",
+                            );
+                            self.catalog.status =
+                                if crate::ha_launcher::platform::open_documents(&id) {
+                                    "Opened the screenshots folder in Files.".into()
+                                } else {
+                                    "Open the system Files app and choose Rimefell, then screenshots."
+                                        .to_string()
+                                };
+                        }
                         // Profile: the heading's Sign out.
                         8 => {
                             self.login.sign_out();

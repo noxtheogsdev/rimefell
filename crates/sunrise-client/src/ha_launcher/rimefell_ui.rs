@@ -1038,10 +1038,9 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mu
     let pill_w = f.wid(96.0);
     let pill_h = f.len(38.0);
     let chip_w = f.wid(140.0);
-    // Measured on the board, from the hero's own corner: Online first, then the version chip.
-    // Absolute board positions. The offsets these used to add to the hero's own left edge put the
-    // two pills on top of each other and ran the version chip past the hero and the frame.
-    let pill_x = f.x(1618.0);
+    // Anchored to the hero's own right edge, not to a board x: the hero's width changed with the
+    // screen's shape, and a fixed x put the two pills somewhere in the middle of the picture.
+    let pill_x = r[0] + r[2] - f.wid(265.0);
     let pill_y = r[1] + f.len(d::H2_HERO_ONLINE[1]);
     // The Online pill says Online only when something has reported a population; otherwise it is
     // not drawn at all, rather than claiming a state nothing confirmed.
@@ -1053,7 +1052,7 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mu
             paint_a(d::TEXT, 0.8), "Online");
     }
 
-    let chip_x = f.x(1726.0);
+    let chip_x = r[0] + r[2] - f.wid(157.0);
     ui.rounded(chip_x, pill_y, chip_w, pill_h, pill_h * 0.5, paint(d::H2_FIELD));
     text(ui, f, Face::Medium, f.len(16.0), chip_x + f.wid(20.0), pill_y + pill_h * 0.5 + f.len(6.0),
         paint_a(d::TEXT, 0.85), &data.version);
