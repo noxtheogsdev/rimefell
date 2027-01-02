@@ -894,6 +894,10 @@ fn home_search(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         ui.rounded(cx - cr, cy - cr, cr * 2.0, cr * 2.0, cr, paint_a(d::TEXT, 0.10));
         segment(ui, cx - cr * 0.4, cy - cr * 0.4, cx + cr * 0.4, cy + cr * 0.4, f.len(1.8), paint_a(d::TEXT, 0.75));
         segment(ui, cx - cr * 0.4, cy + cr * 0.4, cx + cr * 0.4, cy - cr * 0.4, f.len(1.8), paint_a(d::TEXT, 0.75));
+        // The X was drawn with no target of its own, so tapping it only focused the field. It is a
+        // clear button and now takes its own tap, over the field's target.
+        hit_capped(hits, [cx - f.wid(22.0), cy - f.len(22.0), f.wid(44.0), f.len(44.0)],
+            Act::SearchClear, MIN_TAP_DP, f.len(44.0));
     }
     hit(hits, r, Act::SearchField);
 }
@@ -1117,7 +1121,11 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
         text(ui, f, Face::Regular, f.len(11.0), lx, r[1] + f.len(26.0), paint_a(d::TEXT, 0.5), label);
         let value_fit = ui.fit_text(Face::SemiBold, f.len(17.0), value, r[2] - (lx - r[0]) - f.wid(44.0));
         text(ui, f, Face::SemiBold, f.len(17.0), lx, r[1] + f.len(46.0), paint(d::TEXT), &value_fit);
-        chevron_down(ui, f, r[0] + r[2] - f.wid(28.0), r[1] + r[3] * 0.5 - f.len(5.0), paint_a(d::TEXT, 0.55));
+        // The chevron only on the chip that opens something: a chevron on a control that takes no
+        // tap promises a list that is not there.
+        if i == 1 {
+            chevron_down(ui, f, r[0] + r[2] - f.wid(28.0), r[1] + r[3] * 0.5 - f.len(5.0), paint_a(d::TEXT, 0.55));
+        }
         // Only the profile chip has a list to open. The other two report a value nothing in this
         // build can change, so they take no tap: a control that opens onto one useless row is worse
         // than one that does nothing.
