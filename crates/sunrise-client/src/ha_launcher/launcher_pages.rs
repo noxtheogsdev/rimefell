@@ -2717,30 +2717,39 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
+            // Laid out inside the shell's own frame: the same safe area, letterbox and UI scale the
+            // screen behind it uses, so a dialog cannot sit off the frame or ignore the UI scale.
+            let [fx, fy, fw, fh] = crate::ha_launcher::rimefell_ui::frame_bounds(
+                w,
+                h,
+                Self::rimefell_safe_area(ui.density),
+                ui.density,
+            );
+            let k = (fh / h).clamp(0.6, 1.6);
             ui.fill(0.0, 0.0, w, h, crate::ha_launcher::client::hud::rgba(0, 0, 0, 190));
-            let width = (w - 32.0).min(460.0);
-            let height = 200.0;
-            let x = (w - width) * 0.5;
-            let y = (h - height) * 0.5;
-            ui.rounded(x, y, width, height, 18.0, shell::H2_PANEL);
-            ui.text(Face::SemiBold, 19.0, x + 22.0, y + 34.0, shell::TEXT, "Set up Rimefell");
+            let width = (fw - 32.0 * k).min(460.0 * k);
+            let height = 200.0 * k;
+            let x = fx + (fw - width) * 0.5;
+            let y = fy + (fh - height) * 0.5;
+            ui.rounded(x, y, width, height, 18.0 * k, shell::H2_PANEL);
+            ui.text(Face::SemiBold, 19.0 * k, x + 22.0 * k, y + 34.0 * k, shell::TEXT, "Set up Rimefell");
             ui.text(
                 Face::Regular,
-                14.0,
-                x + 22.0,
-                y + 62.0,
+                14.0 * k,
+                x + 22.0 * k,
+                y + 62.0 * k,
                 dim,
                 "What should open after setup?",
             );
             ui.text(
                 Face::Regular,
-                13.0,
-                x + 22.0,
-                y + 86.0,
+                13.0 * k,
+                x + 22.0 * k,
+                y + 86.0 * k,
                 faint,
                 "Change this later in Settings > Launcher.",
             );
-            let bw = (width - 64.0) / 3.0;
+            let bw = (width - 64.0 * k) / 3.0;
             for (index, (label, action, primary)) in [
                 ("Cancel", Action::Dismiss, false),
                 (
@@ -2757,21 +2766,21 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             .into_iter()
             .enumerate()
             {
-                let bx = x + 22.0 + index as f32 * (bw + 10.0);
-                let by = y + 122.0;
-                let bh = 44.0;
+                let bx = x + 22.0 * k + index as f32 * (bw + 10.0 * k);
+                let by = y + 122.0 * k;
+                let bh = 44.0 * k;
                 let (face, ink) = if primary {
                     (shell::H2_VIOLET, shell::TEXT)
                 } else {
                     (shell::H2_FIELD, dim)
                 };
-                ui.rounded(bx, by, bw, bh, 12.0, face);
-                let tw = ui.measure(Face::SemiBold, 15.0, label);
+                ui.rounded(bx, by, bw, bh, 12.0 * k, face);
+                let tw = ui.measure(Face::SemiBold, 15.0 * k, label);
                 ui.text(
                     Face::SemiBold,
-                    15.0,
+                    15.0 * k,
                     bx + (bw - tw) * 0.5,
-                    by + bh * 0.5 + 5.0,
+                    by + bh * 0.5 + 5.0 * k,
                     ink,
                     label,
                 );
@@ -2792,6 +2801,15 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.list_targets.clear();
             self.list_view = None;
             let modal_t = self.anim.modal_anim.clamp(0.2, 1.0);
+            // Laid out inside the shell's own frame: the same safe area, letterbox and UI scale the
+            // screen behind it uses, so a dialog cannot sit off the frame or ignore the UI scale.
+            let [fx, fy, fw, fh] = crate::ha_launcher::rimefell_ui::frame_bounds(
+                w,
+                h,
+                Self::rimefell_safe_area(ui.density),
+                ui.density,
+            );
+            let k = (fh / h).clamp(0.6, 1.6);
             ui.fill(
                 0.0,
                 0.0,
@@ -2800,20 +2818,20 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 crate::ha_launcher::client::hud::rgba(0, 0, 0, (190.0 * modal_t) as u8),
             );
             let scale_in = 0.94 + 0.06 * modal_t;
-            let width = (w - 32.0).min(380.0) * scale_in;
-            let height = 172.0;
-            let x = (w - width) * 0.5;
-            let y = (h - height) * 0.5 + (1.0 - modal_t) * 8.0;
-            ui.rounded(x, y, width, height, 18.0, shell::H2_PANEL);
+            let width = (fw - 32.0 * k).min(380.0 * k) * scale_in;
+            let height = 172.0 * k;
+            let x = fx + (fw - width) * 0.5;
+            let y = fy + (fh - height) * 0.5 + (1.0 - modal_t) * 8.0 * k;
+            ui.rounded(x, y, width, height, 18.0 * k, shell::H2_PANEL);
             ui.text(
                 Face::SemiBold,
-                19.0,
-                x + 22.0,
-                y + 34.0,
+                19.0 * k,
+                x + 22.0 * k,
+                y + 34.0 * k,
                 shell::TEXT,
                 "Exit Rimefell?",
             );
-            let bw = (width - 52.0) * 0.5;
+            let bw = (width - 52.0 * k) * 0.5;
             for (index, (label, action, primary)) in [
                 ("Cancel", Action::Dismiss, false),
                 ("Exit", Action::ConfirmExit, true),
@@ -2821,17 +2839,17 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             .into_iter()
             .enumerate()
             {
-                let bx = x + 20.0 + index as f32 * (bw + 12.0);
-                let by = y + 96.0;
-                let bh = 44.0;
+                let bx = x + 20.0 * k + index as f32 * (bw + 12.0 * k);
+                let by = y + 96.0 * k;
+                let bh = 44.0 * k;
                 let (face, ink) = if primary {
                     (shell::H2_VIOLET, shell::TEXT)
                 } else {
                     (shell::H2_FIELD, dim)
                 };
-                ui.rounded(bx, by, bw, bh, 12.0, face);
-                let tw = ui.measure(Face::SemiBold, 15.0, label);
-                ui.text(Face::SemiBold, 15.0, bx + (bw - tw) * 0.5, by + bh * 0.5 + 5.0, ink, label);
+                ui.rounded(bx, by, bw, bh, 12.0 * k, face);
+                let tw = ui.measure(Face::SemiBold, 15.0 * k, label);
+                ui.text(Face::SemiBold, 15.0 * k, bx + (bw - tw) * 0.5, by + bh * 0.5 + 5.0 * k, ink, label);
                 self.targets.push(([bx, by, bw, bh], action));
             }
         }
@@ -4389,6 +4407,15 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         self.list_targets.clear();
         self.list_view = None;
         let modal_t = self.anim.modal_anim.clamp(0.2, 1.0);
+        // Inside the shell's own frame, like the news sheet: the dim covers the whole surface, the
+        // card sits where the screen behind it is and follows the launcher's UI scale.
+        let [fx, fy, fw, fh] = crate::ha_launcher::rimefell_ui::frame_bounds(
+            w,
+            h,
+            Self::rimefell_safe_area(ui.density),
+            ui.density,
+        );
+        let k = (fh / h).clamp(0.6, 1.6);
         ui.fill(
             0.0,
             0.0,
@@ -4396,57 +4423,58 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             h,
             crate::ha_launcher::client::hud::rgba(0, 0, 0, (190.0 * modal_t) as u8),
         );
-        const LINE: f32 = 20.0;
-        let width = (w - 32.0).min(520.0);
-        let inner = width - 44.0;
-        let mut title = wrap_text_lines(ui, Face::SemiBold, 20.0, &notice.title, inner);
+        let line_h = 20.0 * k;
+        let width = (fw - 32.0 * k).min(520.0 * k);
+        let inner = width - 44.0 * k;
+        let mut title = wrap_text_lines(ui, Face::SemiBold, 20.0 * k, &notice.title, inner);
         title.truncate(2);
-        let mut lines = wrap_text_lines(ui, Face::Regular, 14.0, &notice.text, inner);
+        let mut lines = wrap_text_lines(ui, Face::Regular, 14.0 * k, &notice.text, inner);
         // The title, the buttons and the margins around the text.
-        let around = 22.0 + title.len() as f32 * 26.0 + 10.0 + 20.0 + 44.0 + 20.0;
-        let room = (((h - 24.0 - around) / LINE) as usize).max(1);
+        let around = 22.0 * k + title.len() as f32 * 26.0 * k + 10.0 * k + 20.0 * k + 44.0 * k
+            + 20.0 * k;
+        let room = (((fh - 24.0 * k - around) / line_h) as usize).max(1);
         if lines.len() > room {
             lines.truncate(room);
             if let Some(last) = lines.last_mut() {
                 last.push('…');
             }
         }
-        let height = around + lines.len() as f32 * LINE;
-        let x = (w - width) * 0.5;
-        let y = (h - height) * 0.5 + (1.0 - modal_t) * 8.0;
-        ui.rounded(x, y, width, height, 20.0, shell::H2_PANEL);
-        ui.border(x, y, width, height, 20.0, line);
-        let mut at = y + 22.0;
+        let height = around + lines.len() as f32 * line_h;
+        let x = fx + (fw - width) * 0.5;
+        let y = fy + (fh - height) * 0.5 + (1.0 - modal_t) * 8.0 * k;
+        ui.rounded(x, y, width, height, 20.0 * k, shell::H2_PANEL);
+        ui.border(x, y, width, height, 20.0 * k, line);
+        let mut at = y + 22.0 * k;
         for line in &title {
-            ui.text(Face::SemiBold, 20.0, x + 22.0, at, shell::TEXT, line);
-            at += 26.0;
+            ui.text(Face::SemiBold, 20.0 * k, x + 22.0 * k, at, shell::TEXT, line);
+            at += 26.0 * k;
         }
-        at += 10.0;
+        at += 10.0 * k;
         for line in &lines {
-            ui.text(Face::Regular, 14.0, x + 22.0, at, dim, line);
-            at += LINE;
+            ui.text(Face::Regular, 14.0 * k, x + 22.0 * k, at, dim, line);
+            at += line_h;
         }
-        let row = y + height - 64.0;
+        let row = y + height - 64.0 * k;
         let Some((label, _, host)) = &notice.link else {
-            let ok = [x + 22.0, row, inner, 44.0];
+            let ok = [x + 22.0 * k, row, inner, 44.0 * k];
             button(ui, &mut self.targets, ok, "OK", Action::Dismiss, true);
             return;
         };
-        let ok = [x + 22.0, row, 84.0, 44.0];
+        let ok = [x + 22.0 * k, row, 84.0 * k, 44.0 * k];
         button(ui, &mut self.targets, ok, "OK", Action::Dismiss, false);
-        let wide = (ui.measure(Face::SemiBold, 15.0, label) + 44.0).min(inner - 94.0);
-        let open = [x + 22.0 + inner - wide, row, wide, 44.0];
+        let wide = (ui.measure(Face::SemiBold, 15.0 * k, label) + 44.0 * k).min(inner - 94.0 * k);
+        let open = [x + 22.0 * k + inner - wide, row, wide, 44.0 * k];
         button(ui, &mut self.targets, open, label, Action::OpenNotice, true);
         // Where the button goes, when there is room for it between the two.
-        let left = x + 22.0 + 84.0;
+        let left = x + 22.0 * k + 84.0 * k;
         let gap = open[0] - left;
-        let measured = ui.measure(Face::Regular, 11.5, host);
-        if measured + 16.0 <= gap {
+        let measured = ui.measure(Face::Regular, 11.5 * k, host);
+        if measured + 16.0 * k <= gap {
             ui.text(
                 Face::Regular,
-                11.5,
-                open[0] - 8.0 - measured,
-                row + 15.0,
+                11.5 * k,
+                open[0] - 8.0 * k - measured,
+                row + 15.0 * k,
                 dim,
                 host,
             );

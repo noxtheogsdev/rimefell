@@ -1329,13 +1329,43 @@ fn home_news(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
 
     // The newest real item: its picture if the feed has one, its headline, its summary and its date.
     let items = &data.news;
-    let body_top = r[1] + f.len(66.0);
-    let thumb_w = f.wid(406.0);
-    let thumb_h = r[3] - f.len(66.0) - f.len(24.0);
-    // The feed carries a headline and a summary, not a picture, so the panel draws a plain plate
-    // where the thumbnail would be rather than passing another picture off as the article's.
-    ui.rounded(r[0] + f.wid(30.0), body_top, thumb_w, thumb_h, f.len(14.0), paint_a(d::TEXT, 0.05));
-    let tx = r[0] + f.wid(30.0) + thumb_w + f.wid(30.0);
+    // Measured on the 20:9 board: the picture starts 21 in from the panel's left and 49 down from
+    // its top, is 524 wide and 328 tall, and the text column starts 26 after it.
+    let body_top = r[1] + f.len(49.0);
+    let thumb_w = f.wid(524.0);
+    let thumb_h = f.len(328.0);
+    // The feed carries a headline and a summary, not a picture, so the panel draws a plate where a
+    // picture would be. It is drawn as a plate on purpose - a soft gradient in the panel's own tones
+    // with the shell's mark small and centred - because a flat tinted rectangle reads as an image
+    // that failed to load. No screenshot goes here, and nothing claims to be the article's picture.
+    ui.rounded(r[0] + f.wid(21.0), body_top, thumb_w, thumb_h, f.len(14.0), paint(d::H2_FIELD));
+    let plate_inner = [
+        r[0] + f.wid(21.0),
+        body_top + f.len(14.0),
+        thumb_w,
+        thumb_h - f.len(28.0),
+    ];
+    ui.fill_gradient(
+        plate_inner[0],
+        plate_inner[1],
+        plate_inner[2],
+        plate_inner[3],
+        crate::ha_launcher::client::ui_theme::GradientDirection::Vertical,
+        paint_a(d::H2_VIOLET, 0.20),
+        paint(d::H2_FIELD),
+        None,
+        24,
+    );
+    ui.border(r[0] + f.wid(21.0), body_top, thumb_w, thumb_h, f.len(14.0), paint_a(d::TEXT, 0.07));
+    bolt(
+        ui,
+        f,
+        r[0] + f.wid(21.0) + thumb_w * 0.5,
+        body_top + thumb_h * 0.5,
+        f.len(16.0),
+        paint_a(d::TEXT, 0.16),
+    );
+    let tx = r[0] + f.wid(21.0) + thumb_w + f.wid(26.0);
     let tw = (r[0] + r[2] - f.wid(30.0) - tx).max(f.wid(120.0));
     match items.first() {
         Some((title, summary)) => {
@@ -1382,19 +1412,23 @@ fn home_profiles(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
         let cy = r[1] + f.len(84.0) + i as f32 * row_h;
         let mark = f.len(38.0);
         // The row's own tint, which the launcher sets per profile, so two profiles never look alike.
-        ui.rounded(r[0] + f.wid(30.0), cy, mark, mark, f.len(10.0), paint_a(d::TEXT, 0.07));
-        ui.rounded(r[0] + f.wid(30.0) + f.len(6.0), cy + f.len(6.0), mark - f.len(12.0), mark - f.len(12.0),
+        // Measured on the 20:9 board: the row's mark sits 34 in from the panel's left edge, the
+        // name 12 after it, and the Play pill is 74 wide with 21 between it and the panel's right
+        // edge. The row was laid out for the 723-wide panel; in a 921-wide one the old 86-wide pill
+        // and 30-unit margins left the row loose.
+        ui.rounded(r[0] + f.wid(34.0), cy, mark, mark, f.len(10.0), paint_a(d::TEXT, 0.07));
+        ui.rounded(r[0] + f.wid(34.0) + f.len(6.0), cy + f.len(6.0), mark - f.len(12.0), mark - f.len(12.0),
             f.len(6.0), color::with_alpha(*tint, 0.85));
-        let nx = r[0] + f.wid(30.0) + mark + f.wid(16.0);
-        let pill_w = f.wid(86.0);
-        let avail = (r[0] + r[2] - f.wid(30.0) - pill_w - f.wid(16.0) - nx).max(f.wid(60.0));
+        let nx = r[0] + f.wid(34.0) + mark + f.wid(12.0);
+        let pill_w = f.wid(74.0);
+        let avail = (r[0] + r[2] - f.wid(21.0) - pill_w - f.wid(12.0) - nx).max(f.wid(60.0));
         let name = ui.fit_text(Face::Medium, f.len(19.0), name, avail);
         text(ui, f, Face::Medium, f.len(19.0), nx, cy + f.len(20.0), paint(d::TEXT), &name);
         let note = ui.fit_text(Face::Regular, f.len(14.0), note, avail);
         text(ui, f, Face::Regular, f.len(14.0), nx, cy + f.len(42.0), paint_a(d::TEXT, 0.5), &note);
 
         let ph = f.len(34.0);
-        let px = r[0] + r[2] - f.wid(30.0) - pill_w;
+        let px = r[0] + r[2] - f.wid(21.0) - pill_w;
         let py = cy + (mark - ph) * 0.5;
         ui.rounded(px, py, pill_w, ph, f.len(10.0), paint(d::H2_PILL_ACTIVE));
         play_glyph(ui, px + f.wid(16.0), py + ph * 0.5, f.len(7.0), paint(d::TEXT));
