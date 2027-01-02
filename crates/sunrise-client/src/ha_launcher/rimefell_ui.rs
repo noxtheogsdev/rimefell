@@ -913,7 +913,11 @@ thread_local! {
 /// Opens a chip's list, or closes it when it is already the open one.
 pub fn toggle_chip(index: usize) {
     CHIP_SCROLL.with(|c| c.set(0.0));
-    OPEN_CHIP.with(|c| c.set(if c.get() == Some(index) { None } else { Some(index) }));
+    let next = if OPEN_CHIP.with(|c| c.get()) == Some(index) { None } else { Some(index) };
+    if next.is_some() {
+        LAST_CHIP.with(|c| c.set(next));
+    }
+    OPEN_CHIP.with(|c| c.set(next));
 }
 
 /// Closes whatever list is open.
@@ -928,10 +932,43 @@ fn open_chip() -> Option<usize> {
 thread_local! {
     /// How far the open chip's list is scrolled.
     static CHIP_SCROLL: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// The shell's own clock: the frame time it last drew at, so motion can be time-based rather
+    /// than per-frame, which keeps the same speed whatever the frame rate.
+    static LAST_DRAW: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// How far open the chip's list is, and the update modal: 0 shut, 1 open.
+    static CHIP_ANIM: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// Which chip was open last, so a list that is closing knows which one it is.
+    static LAST_CHIP: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+    static MODAL_ANIM: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The time since the last draw, capped so a long pause does not jump an animation to its end.
+fn frame_dt() -> f32 {
+    let now = std::time::Instant::now();
+    LAST_DRAW.with(|last| {
+        let dt = last
+            .get()
+            .map(|t| now.duration_since(t).as_secs_f32().min(0.1))
+            .unwrap_or(0.016);
+        last.set(Some(now));
+        dt
+    })
+}
+
+/// Moves `cur` toward `target` at `rate` per second, so opening and closing take the same time
+/// whatever the frame rate is.
+fn approach(cur: f32, target: f32, dt: f32, rate: f32) -> f32 {
+    let step = (dt * rate).clamp(0.0, 1.0);
+    let next = cur + (target - cur) * step;
+    if (next - target).abs() < 0.002 { target } else { next }
 }
 
 fn chip_scroll() -> f32 {
     CHIP_SCROLL.with(|c| c.get())
+}
+
+fn chip_closing() -> Option<usize> {
+    LAST_CHIP.with(|c| c.get())
 }
 
 thread_local! {
@@ -939,10 +976,15 @@ thread_local! {
     /// check yet, so this stays empty and the modal never appears: the component is here for the
     /// moment there is something real to say.
     static UPDATE_READY: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+    /// The last version announced, kept while the modal closes.
+    static LAST_VERSION: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Tells the shell an update is ready for `version`, or clears it with `None`.
 pub fn set_update(version: Option<String>) {
+    if let Some(v) = &version {
+        LAST_VERSION.with(|l| *l.borrow_mut() = Some(v.clone()));
+    }
     UPDATE_READY.with(|u| *u.borrow_mut() = version);
 }
 
@@ -1012,7 +1054,18 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
 /// The open chip's list. It is a selection control: each row is its own action, the selected row is
 /// marked, a long list is capped and scrolls, and it draws after the panels so nothing covers it.
 fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
-    let Some(open) = open_chip() else { return };
+    let dt = frame_dt();
+    let open_now = open_chip();
+    let anim = CHIP_ANIM.with(|a| {
+        let next = approach(a.get(), if open_now.is_some() { 1.0 } else { 0.0 }, dt, 16.0);
+        a.set(next);
+        next
+    });
+    // A list that is closing is still drawn, shrinking, until it is shut.
+    if anim <= 0.01 {
+        return;
+    }
+    let Some(open) = open_now.or_else(chip_closing) else { return };
     let items: Vec<String> = match open {
         0 => vec![data.version.clone()],
         1 => data.profiles.iter().map(|(n, _, _)| n.clone()).collect(),
@@ -1026,7 +1079,7 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
     let pad = f.len(8.0);
     let max_h = f.len(180.0);
     let want_h = row_h * items.len() as f32 + pad * 2.0;
-    let list_h = want_h.min(max_h);
+    let list_h = want_h.min(max_h) * anim;
     let top = f.y(d::H2_CHIP_Y + d::H2_CHIP_H + 6.0);
     let left = f.x(x);
     let width = f.wid(d::H2_CHIP_W);
@@ -2088,14 +2141,27 @@ fn star(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
 /// The approved update modal: a dimmed page, one panel, the kicker, the title, the body and two
 /// buttons. It is drawn only when the launcher reports a real update, and returns whether it drew.
 fn update_modal(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) -> bool {
-    let Some(version) = update_ready() else {
+    let dt = frame_dt();
+    let ready = update_ready();
+    let anim = MODAL_ANIM.with(|a| {
+        let next = approach(a.get(), if ready.is_some() { 1.0 } else { 0.0 }, dt, 14.0);
+        a.set(next);
+        next
+    });
+    if anim <= 0.01 {
         return false;
+    }
+    let version = match ready {
+        Some(v) => v,
+        // Closing: the words stay until the panel has gone.
+        None => LAST_VERSION.with(|v| v.borrow().clone()).unwrap_or_default(),
     };
     let safe = SCREEN.with(|s| s.get());
-    ui.fill(safe[0], safe[1], safe[2], safe[3], paint_a(d::H2_PAGE, 0.86));
+    ui.fill(safe[0], safe[1], safe[2], safe[3], paint_a(d::H2_PAGE, 0.86 * anim));
 
-    let w = f.wid(640.0);
-    let h = f.len(300.0);
+    // It grows into place rather than appearing at full size.
+    let w = f.wid(640.0) * (0.92 + 0.08 * anim);
+    let h = f.len(300.0) * (0.92 + 0.08 * anim);
     let cx = f.x(d::DESIGN_W * 0.5) - w * 0.5;
     let cy = f.y(d::DESIGN_H * 0.5) - h * 0.5;
     ui.rounded(cx, cy, w, h, f.len(22.0), paint(d::H2_PANEL));
