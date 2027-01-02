@@ -357,7 +357,9 @@ impl Chooser {
         let theme = crate::ha_launcher::client::ui_theme::active_theme();
         let slide = (1.0 - modal_anim.clamp(0.0, 1.0)) * 16.0;
         targets.clear();
-        ui.draw_theme_background(0.0, 0.0, w, h, &theme);
+        if !crate::ha_launcher::launcher_pages::draw_rimefell_background(ui, w, h) {
+            ui.draw_theme_background(0.0, 0.0, w, h, &theme);
+        }
         ui.text(
             Face::SemiBold,
             24.0,

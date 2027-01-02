@@ -56,6 +56,29 @@ fn my3_accent() -> u32 {
 fn my3_accent_soft() -> u32 {
     crate::ha_launcher::client::ui_theme::active_theme().accent_soft
 }
+
+/// The approved background picture, painted behind the default pages.
+///
+/// Cover-scaled: the larger of the two ratios wins, so the picture fills the surface in portrait and
+/// landscape alike and is cropped rather than letterboxed or stretched. It is decoded once and kept
+/// in `rimefell_assets`' cache, so a frame costs one textured quad, never a PNG decode.
+///
+/// Measured rather than assumed: the brightest sampled pixel of `rimefell-bg.png` has a linear
+/// luminance of 0.016 and the mean is 0.002, which leaves the pages' muted text (0xA39BBF, luminance
+/// 0.35) at about 6:1 contrast and their primary text far above that. So nothing is laid over the
+/// picture. If it is ever replaced with a brighter one, re-measure before trusting this comment.
+///
+/// False when the picture is missing or would not decode, so the caller paints the theme's own
+/// background instead of leaving a black screen.
+pub(crate) fn draw_rimefell_background(ui: &mut Ui, w: f32, h: f32) -> bool {
+    let drawn = crate::ha_launcher::rimefell_assets::with("bg", |p| {
+        let scale = (w / p.width as f32).max(h / p.height as f32);
+        let (dw, dh) = (p.width as f32 * scale, p.height as f32 * scale);
+        let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
+        ui.image("rimefell-bg", p.width, p.height, &p.rgba, dx, dy, dw, dh)
+    });
+    matches!(drawn, Some(true))
+}
 #[inline]
 fn my3_on_accent() -> u32 {
     crate::ha_launcher::client::ui_theme::active_theme().on_accent
@@ -1263,7 +1286,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         };
         let (w, h) = (ui.w, ui.h);
         let active_th = crate::ha_launcher::client::ui_theme::active_theme();
-        ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
+        if !draw_rimefell_background(&mut ui, w, h) {
+            ui.draw_theme_background(0.0, 0.0, w, h, &active_th);
+        }
 
         // ---- Top Header Bar (brand lockup ... account pill) ----
         ui.sunrise_logo(18.0, 12.0, 28.0);
@@ -3832,7 +3857,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         self.list_targets.clear();
         self.list_view = None;
         let theme = crate::ha_launcher::client::ui_theme::active_theme();
-        ui.draw_theme_background(0.0, 0.0, w, h, &theme);
+        if !draw_rimefell_background(ui, w, h) {
+            ui.draw_theme_background(0.0, 0.0, w, h, &theme);
+        }
         let width = (w - 48.0).min(680.0);
         let x = (w - width) * 0.5;
         ui.text(Face::SemiBold, 24.0, x, 26.0, my3_text(), "News");
