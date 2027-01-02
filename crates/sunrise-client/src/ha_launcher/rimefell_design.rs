@@ -14,26 +14,29 @@
 use crate::ha_launcher::client::ui_theme::color;
 
 /// The design space every length below is measured in.
-pub const DESIGN_W: f32 = 2400.;
+/// The frozen board's own width. The approved screen is a 16:9 frame, so the design space is 16:9
+/// too: on a 20:9 phone the frame scales to fit and the page colour fills the bars at the sides.
+pub const DESIGN_W: f32 = 1920.;
 pub const DESIGN_H: f32 = 1080.;
 
-/// Chrome.
+/// Chrome. The x values are in the 1920-wide frame: the older pages were authored at 2400 wide and
+/// their x positions and widths are re-expressed here at the ratio between the two widths.
 /// The rail ends before the content box starts: the approved screen puts search, hero, chips and
 /// panels at x = 174, so a rail as wide as the old 187 had them intruding into it.
-pub const RAIL_W: f32 = 160.;
+pub const RAIL_W: f32 = 120.;
 pub const TOP_H: f32 = 88.;
-pub const LEFT: f32 = 210.;
-pub const RIGHT: f32 = 2360.;
+pub const LEFT: f32 = 168.;
+pub const RIGHT: f32 = 1888.;
 
 /// The hero banner and the right-hand panel share one vertical band.
-pub const HERO_X: f32 = 210.;
+pub const HERO_X: f32 = 168.;
 pub const HERO_Y: f32 = 110.;
-pub const HERO_W: f32 = 1575.;
+pub const HERO_W: f32 = 1260.;
 pub const HERO_H: f32 = 560.;
 pub const HERO_R: f32 = 40.;
-pub const PANEL_X: f32 = 1805.;
+pub const PANEL_X: f32 = 1444.;
 pub const PANEL_Y: f32 = 110.;
-pub const PANEL_W: f32 = 555.;
+pub const PANEL_W: f32 = 444.;
 pub const PANEL_H: f32 = 560.;
 pub const PANEL_R: f32 = 24.;
 
@@ -41,8 +44,8 @@ pub const PANEL_R: f32 = 24.;
 pub const NEWS_BASELINE: f32 = 760.;
 pub const CARD_Y: f32 = 790.;
 pub const CARD_H: f32 = 190.;
-pub const CARD_W: f32 = 700.;
-pub const CARD_GAP: f32 = 20.;
+pub const CARD_W: f32 = 560.;
+pub const CARD_GAP: f32 = 16.;
 pub const CARD_R: f32 = 22.;
 pub const CARD_ROW_GAP: f32 = 20.;
 
@@ -120,32 +123,41 @@ impl SafeArea {
     }
 }
 
-// ---- The approved home screen, measured off the frozen render -------------------------------
-// Every number below is a pixel coordinate read off `rimefell-home-ourart-2400x1080`, so the
-// screen is laid out from the board rather than from an interpretation of it.
+// ---- The approved home screen, measured off the frozen 1920x1080 board ------------------------
+// Every number below is a pixel read off `rimefell-phone-1920x1080-b-6df1dc1d`, in that file's own
+// 1920x1080 space. Nothing here is a scaled copy of an older token: the frame scales both axes by
+// the same factor, so a design length stays a length.
 
 /// The search field across the top.
-pub const H2_SEARCH: [f32; 4] = [174., 26., 1004., 61.];
+pub const H2_SEARCH: [f32; 4] = [138., 14., 802., 34.];
 /// The hero block.
-pub const H2_HERO: [f32; 4] = [174., 117., 2181., 380.];
+pub const H2_HERO: [f32; 4] = [138., 67., 1745., 499.];
 /// The row of three chips and the wide Play button under it.
-pub const H2_CHIP_Y: f32 = 558.;
-pub const H2_CHIP_H: f32 = 111.;
-pub const H2_CHIP_W: f32 = 610.;
-pub const H2_CHIP_GAP: f32 = 17.;
-pub const H2_PLAY_W: f32 = 299.;
+pub const H2_CHIP_Y: f32 = 584.;
+pub const H2_CHIP_H: f32 = 64.;
+pub const H2_CHIP_W: f32 = 492.;
+pub const H2_CHIP_GAP: f32 = 13.;
+pub const H2_PLAY_X: f32 = 1651.;
+pub const H2_PLAY_W: f32 = 233.;
 /// The two panels at the foot of the screen.
-pub const H2_PANEL_Y: f32 = 688.;
-pub const H2_PANEL_H: f32 = 347.;
-pub const H2_NEWS_W: f32 = 1262.;
-pub const H2_PROFILES_W: f32 = 902.;
-pub const H2_R: f32 = 20.;
+pub const H2_PANEL_Y: f32 = 666.;
+pub const H2_PANEL_H: f32 = 395.;
+pub const H2_NEWS_X: f32 = 138.;
+pub const H2_NEWS_W: f32 = 1009.;
+pub const H2_PROFILES_X: f32 = 1161.;
+pub const H2_PROFILES_W: f32 = 723.;
+pub const H2_R: f32 = 14.;
 /// The rail's six items, its mark above them and the account tile below them.
-pub const H2_RAIL_ICON: f32 = 56.;
-pub const H2_RAIL_STEP: f32 = 78.;
-pub const H2_RAIL_FIRST: f32 = 116.;
-pub const H2_RAIL_X: f32 = 46.;
-pub const H2_AVATAR_Y: f32 = 982.;
+pub const H2_RAIL_X: f32 = 40.;
+pub const H2_RAIL_ICON: f32 = 43.;
+pub const H2_RAIL_FIRST: f32 = 87.;
+pub const H2_RAIL_STEP: f32 = 63.;
+pub const H2_RAIL_H: f32 = 52.;
+pub const H2_AVATAR_Y: f32 = 1009.;
+pub const H2_AVATAR_H: f32 = 48.;
+/// The hero's own type and button, measured on the same board.
+pub const H2_HERO_PAD: f32 = 50.;
+pub const H2_HERO_PLAY: [f32; 4] = [48., 314., 234., 64.];
 /// The home screen's own violet. The rest of the launcher follows the player's theme colour; this
 /// screen is the approved board and its button face is this violet.
 pub const H2_VIOLET: u32 = color::hex(0x592AC8, 255);

@@ -602,16 +602,11 @@ fn toast(ui: &mut Ui, f: &Frame, message: &str) {
 /// The approved background, scaled to cover the window so nothing letterboxes, over the design's
 /// near-black field in case the picture ever fails to decode.
 fn background(ui: &mut Ui, w: f32, h: f32) {
-    // The approved page colour, used for the fallback under the picture as well.
+    // The approved screen's page is flat near-black, and the frame is 16:9 inside a window that may
+    // not be: filling the whole window with that colour makes the bars at the sides the page's own
+    // colour instead of a second, different black.
     ui.fill(0.0, 0.0, w, h, paint(d::H2_PAGE));
-    let drawn = art::with("bg", |p| {
-        let s = (w / p.width as f32).max(h / p.height as f32);
-        let (dw, dh) = (p.width as f32 * s, p.height as f32 * s);
-        let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
-        ui.image("rimefell-bg", p.width, p.height, &p.rgba, dx, dy, dw, dh);
-        [dx, dy, dw, dh]
-    });
-    SCREEN.with(|screen| screen.set(drawn.unwrap_or([0.0, 0.0, w, h])));
+    SCREEN.with(|screen| screen.set([0.0, 0.0, w, h]));
 }
 
 /// A server's icon, drawn square and centred. False when the picture is missing, so the caller can
@@ -673,7 +668,7 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     for (slot, index) in HOME_RAIL.iter().enumerate() {
         let item = &RAIL[*index];
         let top = d::H2_RAIL_FIRST + slot as f32 * d::H2_RAIL_STEP;
-        let rect = f.rect(d::H2_RAIL_X, top, d::H2_RAIL_ICON, d::H2_RAIL_ICON + 7.0);
+        let rect = f.rect(d::H2_RAIL_X, top, d::H2_RAIL_ICON, d::H2_RAIL_H);
         let on = *index == view.active;
         if on {
             ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint(d::H2_VIOLET_DIM));
@@ -687,7 +682,7 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // The account tile at the foot of the rail, with the player's own head.
     {
         use crate::ha_launcher::skin_head::AvatarHead as _;
-        let rect = f.rect(d::H2_RAIL_X, d::H2_AVATAR_Y, d::H2_RAIL_ICON, d::H2_RAIL_ICON);
+        let rect = f.rect(d::H2_RAIL_X, d::H2_AVATAR_Y, d::H2_RAIL_ICON, d::H2_AVATAR_H);
         ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::TEXT, 0.06));
         ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::TEXT, 0.08));
         let name = view.account.trim();
@@ -813,24 +808,27 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     );
 
     // Welcome to / RimeFell, on the plate.
-    let tx = r[0] + f.wid(58.0);
-    text(ui, f, Face::Regular, f.len(26.0), tx, r[1] + f.len(96.0), paint_a(d::TEXT, 0.85), "Welcome to");
-    text(ui, f, Face::SemiBold, f.len(84.0), tx, r[1] + f.len(196.0), paint(d::TEXT), "RimeFell");
+    // Type positions read off the board: baselines at 108, 172, 191 and 215 from the block's top.
+    let tx = r[0] + f.wid(d::H2_HERO_PAD);
+    text(ui, f, Face::Regular, f.len(24.0), tx, r[1] + f.len(108.0), paint_a(d::TEXT, 0.85), "Welcome to");
+    text(ui, f, Face::SemiBold, f.len(66.0), tx, r[1] + f.len(172.0), paint(d::TEXT), "RimeFell");
     for (i, line) in HERO_SUB.iter().enumerate() {
-        text(ui, f, Face::Regular, f.len(22.0), tx, r[1] + f.len(240.0) + i as f32 * f.len(32.0),
+        text(ui, f, Face::Regular, f.len(20.0), tx, r[1] + f.len(191.0) + i as f32 * f.len(24.0),
             paint_a(d::TEXT, 0.62), line);
     }
 
     // The hero's own Play button.
-    let bw = f.wid(278.0);
-    let bh = f.len(75.0);
-    // The board puts the button 17 px above the block's floor.
-    let by = r[1] + r[3] - f.len(17.0) - bh;
-    ui.rounded(tx, by, bw, bh, f.len(14.0), paint(d::H2_VIOLET));
-    play_glyph(ui, tx + f.wid(30.0), by + bh * 0.5, f.len(11.0), paint(d::TEXT));
-    text(ui, f, Face::Medium, f.len(24.0), tx + f.wid(54.0), by + bh * 0.5 + f.len(8.0),
+    // The hero's Play button, at the position and size measured on the board.
+    let [bx, by, bw, bh] = d::H2_HERO_PLAY;
+    let bx = r[0] + f.wid(bx);
+    let by = r[1] + f.len(by);
+    let bw = f.wid(bw);
+    let bh = f.len(bh);
+    ui.rounded(bx, by, bw, bh, f.len(10.0), paint(d::H2_VIOLET));
+    play_glyph(ui, bx + f.wid(26.0), by + bh * 0.5, f.len(10.0), paint(d::TEXT));
+    text(ui, f, Face::Medium, f.len(21.0), bx + f.wid(48.0), by + bh * 0.5 + f.len(7.0),
         paint(d::TEXT), "Play Minecraft");
-    hit(hits, [tx, by, bw, bh], Act::Launch);
+    hit(hits, [bx, by, bw, bh], Act::Launch);
 
     // The Online pill and the version chip, inside the hero's top-right corner.
     let pill_w = f.wid(120.0);
@@ -902,7 +900,7 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         ("Allocated RAM", "Not set".to_string()),
     ];
     for (i, (label, value)) in chips.iter().enumerate() {
-        let x = d::H2_CHIP_W.mul_add(i as f32, d::H2_CHIP_GAP.mul_add(i as f32, 174.0));
+        let x = d::H2_CHIP_W.mul_add(i as f32, d::H2_CHIP_GAP.mul_add(i as f32, d::H2_NEWS_X));
         let r = f.rect(x, d::H2_CHIP_Y, d::H2_CHIP_W, d::H2_CHIP_H);
         let rad = f.len(18.0);
         ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
@@ -922,8 +920,7 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     }
     // The wide Play button that closes the row. With no profile there is nothing to start, so it
     // draws its disabled face and takes no tap: a button that cannot act does not invite one.
-    let px = 174.0 + 3.0 * (d::H2_CHIP_W + d::H2_CHIP_GAP);
-    let r = f.rect(px, d::H2_CHIP_Y, d::H2_PLAY_W, d::H2_CHIP_H);
+    let r = f.rect(d::H2_PLAY_X, d::H2_CHIP_Y, d::H2_PLAY_W, d::H2_CHIP_H);
     let label = "Play";
     let lw = ui.measure(Face::SemiBold, f.len(26.0), label);
     let group = lw + f.wid(26.0);
@@ -945,7 +942,7 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 
     // The open chip's list, under its own chip, carrying only what the launcher really has.
     if let Some(open) = open_chip() {
-        let x = d::H2_CHIP_W.mul_add(open as f32, d::H2_CHIP_GAP.mul_add(open as f32, 174.0));
+        let x = d::H2_CHIP_W.mul_add(open as f32, d::H2_CHIP_GAP.mul_add(open as f32, d::H2_NEWS_X));
         let items: Vec<String> = match open {
             0 => vec![version.clone()],
             1 => profiles.clone(),
@@ -973,7 +970,7 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 }
 
 fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    let r = f.rect(174.0, d::H2_PANEL_Y, d::H2_NEWS_W, d::H2_PANEL_H);
+    let r = f.rect(d::H2_NEWS_X, d::H2_PANEL_Y, d::H2_NEWS_W, d::H2_PANEL_H);
     let rad = f.len(d::H2_R);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
     ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
@@ -1016,8 +1013,7 @@ fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 fn home_profiles(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    let x = 174.0 + d::H2_NEWS_W + d::H2_CHIP_GAP;
-    let r = f.rect(x, d::H2_PANEL_Y, d::H2_PROFILES_W, d::H2_PANEL_H);
+    let r = f.rect(d::H2_PROFILES_X, d::H2_PANEL_Y, d::H2_PROFILES_W, d::H2_PANEL_H);
     let rad = f.len(d::H2_R);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
     ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
