@@ -412,7 +412,13 @@ const HEX_RATIO: f32 = 0.51;
 
 /// The design space, converted into the client's dp.
 struct Frame {
-    s: f32,
+    /// Design units across, into dp: the real window's width over the design's width.
+    sx: f32,
+    /// Design units down, into dp: the real window's height over the design's height.
+    sy: f32,
+    /// One scale for type, radii and marks, so a shape the design was not drawn for never stretches
+    /// a glyph or turns a circle into an oval.
+    st: f32,
     ox: f32,
     oy: f32,
     density: f32,
@@ -420,24 +426,21 @@ struct Frame {
 
 impl Frame {
     fn new(w: f32, h: f32, safe: d::SafeArea, density: f32) -> Self {
-        // The frame fills the surface: the design is the same shape as the phone, so there are no
-        // letterbox bars at all. Taking the safe insets off the scale first (which is what this did)
-        // shrank the frame and brought the bars straight back.
-        let (cx, cy, cw, ch) = (0.0, 0.0, w, h);
-        // One uniform scale, letterboxed and centred in what the safe area leaves. Stretching the
-        // two axes independently (sx = cw/2400, sy = ch/1080) kept landscape phones full but
-        // squeezed every width while keeping type at full height on anything far from 20:9, and
-        // on a portrait surface it made the text enormous and the boxes paper thin.
-        // The saved UI scale multiplies the letterboxed scale, so the whole frame grows or shrinks
-        // inside the surface and stays centred. Hit rectangles come from this same frame, so what is
-        // drawn and what is tappable stay aligned.
-        let s = ((cw / d::DESIGN_W).min(ch / d::DESIGN_H) * ui_scale()).max(0.02);
+        // Layout is a pure function of the surface it is drawn on. The design's width maps across the
+        // real width and its height down the real height, so the screen fills whatever shape the
+        // window is. What this replaced - one scale from min(w/DESIGN_W, h/DESIGN_H), multiplied by
+        // the UI scale setting - was a fixed canvas fitted into the surface: every phone that was
+        // not 20:9 got bars, and the scale setting could shrink the whole screen inside it.
+        let sx = (w / d::DESIGN_W).max(0.02);
+        let sy = (h / d::DESIGN_H).max(0.02);
+        // Type, radii and marks take the smaller of the two, so nothing distorts with the shape.
+        let st = sx.min(sy);
         // Keeping the interface off the system bars without giving up the full screen: the design's
         // own margins absorb the insets, and where an inset is bigger on one side the whole frame
         // shifts that way instead of shrinking, so the screen stays full edge to edge.
-        let ox = cx + (cw - d::DESIGN_W * s) * 0.5 + (safe.left - safe.right) * 0.5;
-        let oy = cy + (ch - d::DESIGN_H * s) * 0.5 + (safe.top - safe.bottom) * 0.5;
-        Self { s, ox, oy, density: density.max(0.5) }
+        let ox = (safe.left - safe.right) * 0.5;
+        let oy = (safe.top - safe.bottom) * 0.5;
+        Self { sx, sy, st, ox, oy, density: density.max(0.5) }
     }
 
     /// Snaps a length to a whole device pixel: without this a one-pixel rule rounds to nothing on
@@ -447,16 +450,22 @@ impl Frame {
     }
 
     fn x(&self, v: f32) -> f32 {
-        self.px(self.ox + v * self.s)
+        self.px(self.ox + v * self.sx)
     }
 
     fn y(&self, v: f32) -> f32 {
-        self.px(self.oy + v * self.s)
+        self.px(self.oy + v * self.sy)
     }
 
-    /// A length on the design scale: type sizes, radii, rule thickness, widths.
+    /// A height on the design scale: the vertical share of the real window.
+    fn h(&self, v: f32) -> f32 {
+        let px = self.px(v * self.sy);
+        if v > 0.0 && px <= 0.0 { 1.0 / self.density } else { px }
+    }
+
+    /// Type sizes, radii and the marks that must keep their shape: one scale for both axes.
     fn len(&self, v: f32) -> f32 {
-        let px = self.px(v * self.s);
+        let px = self.px(v * self.st);
         if v > 0.0 && px <= 0.0 { 1.0 / self.density } else { px }
     }
 
@@ -465,14 +474,14 @@ impl Frame {
         1.0 / self.density
     }
 
-    /// A length on the design scale: widths.
+    /// A width on the design scale: the horizontal share of the real window.
     fn wid(&self, v: f32) -> f32 {
-        self.px(v * self.s)
+        self.px(v * self.sx)
     }
 
 
     fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> [f32; 4] {
-        [self.x(x), self.y(y), self.wid(w), self.len(h)]
+        [self.x(x), self.y(y), self.wid(w), self.h(h)]
     }
 }
 
@@ -611,12 +620,16 @@ thread_local! {
 /// Sets the launcher's UI scale from its saved percentage, clamped to what stays usable on a phone.
 pub fn set_ui_scale(percent: u32) {
     // 0 is the launcher's "Auto (Phone DPI)" setting, and Auto means the design at its own size.
-    // Clamping it up to 75% shrank the whole interface to three quarters of the screen and left
-    // black bars down both sides, which is exactly what the phone showed.
+    // The setting is kept because the settings page offers it, but it no longer scales the frame:
+    // the layout is a function of the surface, so a percentage here used to shrink the whole
+    // interface inside the screen and leave bars around it.
     let scale = if percent == 0 { 1.0 } else { percent.clamp(75, 150) as f32 / 100.0 };
     UI_SCALE.with(|s| s.set(scale));
 }
 
+/// The saved UI scale. It is read by nothing that draws: the frame derives its scale from the
+/// surface, and this value only records what the settings page chose.
+#[allow(dead_code)]
 fn ui_scale() -> f32 {
     UI_SCALE.with(|s| s.get())
 }
@@ -639,7 +652,7 @@ pub fn set_active(index: usize) {
 /// raw surface sits outside the frame the screen behind it was built in.
 pub fn frame_bounds(w: f32, h: f32, safe: d::SafeArea, density: f32) -> [f32; 4] {
     let f = Frame::new(w, h, safe, density);
-    [f.ox, f.oy, d::DESIGN_W * f.s, d::DESIGN_H * f.s]
+    [f.ox, f.oy, d::DESIGN_W * f.sx, d::DESIGN_H * f.sy]
 }
 
 /// Draws the whole launcher: the rail, the top bar, and `active`'s page. Returns every control it
@@ -1316,7 +1329,7 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
 
     // The scroll offset is the popup's own, so a long profile list can be walked.
     // What the list can scroll by, in design units, so the tap handler can clamp its drag.
-    set_chip_max_scroll((want_h - list_h).max(0.0) / f.s);
+    set_chip_max_scroll((want_h - list_h).max(0.0) / f.sy);
     let offset = chip_scroll().min((want_h - list_h).max(0.0));
     ui.set_clip(Some([left, top, width, list_h]));
     for (i, item) in items.iter().enumerate() {
