@@ -3,7 +3,7 @@ use crate::ha_launcher::catalog::SettingsCategory;
 use crate::ha_launcher::client::{
     android_display::DisplayOption,
     osk::Output,
-    ui_theme::{Icon, color},
+    ui_theme::{Icon, color, GradientDirection},
 };
 #[path = "display_settings.rs"]
 mod display_settings;
@@ -94,6 +94,7 @@ fn ensure_picture(atlas: &crate::ha_launcher::client::hud::HudAtlas, key: &'stat
     let name = match key {
         "bg" => "rimefell/bg",
         "bg-blur" => "rimefell/bg-blur",
+        "card" => "rimefell/card",
         _ => return false,
     };
     if atlas.has_picture(name) {
@@ -122,6 +123,7 @@ fn paint_picture(ui: &mut Ui, key: &'static str, x: f32, y: f32, dw: f32, dh: f3
     let name = match key {
         "bg" => "rimefell/bg",
         "bg-blur" => "rimefell/bg-blur",
+        "card" => "rimefell/card",
         _ => return false,
     };
     let atlas = ui.atlas;
@@ -151,6 +153,71 @@ fn paint_contained(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
     let (dw, dh) = (pw as f32 * scale, ph as f32 * scale);
     let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
     paint_picture(ui, key, dx, dy, dw, dh)
+}
+
+/// A picture filling a rectangle of a different shape by covering it: it is scaled until it covers
+/// the rectangle and the overflow is cropped away, so the picture is never letterboxed and never
+/// stretched. `fx` and `fy` are the point of the picture, as fractions of its own width and height,
+/// that the rectangle keeps in view.
+fn paint_cover(ui: &mut Ui, key: &'static str, x: f32, y: f32, w: f32, h: f32, fx: f32, fy: f32) -> bool {
+    let Some((pw, ph)) = crate::ha_launcher::rimefell_assets::size(key) else {
+        return false;
+    };
+    if w <= 0.0 || h <= 0.0 || pw == 0 || ph == 0 {
+        return false;
+    }
+    let (pwf, phf) = (pw as f32, ph as f32);
+    // One scale for both axes, the larger of the two the rectangle needs: cover, not contain.
+    let s = (w / pwf).max(h / phf);
+    let (dw, dh) = (pwf * s, phf * s);
+    let (fx, fy) = (fx.clamp(0.0, 1.0), fy.clamp(0.0, 1.0));
+    let (dx, dy) = (x - fx * (dw - w), y - fy * (dh - h));
+    let uv = [
+        ((x - dx) / dw).clamp(0.0, 1.0),
+        ((y - dy) / dh).clamp(0.0, 1.0),
+        ((x + w - dx) / dw).clamp(0.0, 1.0),
+        ((y + h - dy) / dh).clamp(0.0, 1.0),
+    ];
+    // Borrowed straight out of the decode cache: copying a photograph's pixels every frame would
+    // cost more than drawing it.
+    crate::ha_launcher::rimefell_assets::with(key, |picture| {
+        ui.picture_uv(key, picture.width, picture.height, &picture.rgba, x, y, w, h, uv)
+    })
+    .unwrap_or(false)
+}
+
+/// Fades a picture's edges into the colour behind it, so a rectangular picture can sit inside a
+/// rounded card without its square corners showing.
+fn fade_edges(ui: &mut Ui, x: f32, y: f32, w: f32, h: f32, into: u32, band: f32) {
+    let band = band.min(w * 0.5).min(h * 0.5);
+    if band <= 0.0 {
+        return;
+    }
+    let clear = color::with_alpha(into, 0.0);
+    ui.fill_gradient(x, y, w, band, GradientDirection::Vertical, into, clear, None, 10);
+    ui.fill_gradient(
+        x,
+        y + h - band,
+        w,
+        band,
+        GradientDirection::Vertical,
+        clear,
+        into,
+        None,
+        10,
+    );
+    ui.fill_gradient(x, y, band, h, GradientDirection::Horizontal, into, clear, None, 10);
+    ui.fill_gradient(
+        x + w - band,
+        y,
+        band,
+        h,
+        GradientDirection::Horizontal,
+        clear,
+        into,
+        None,
+        10,
+    );
 }
 #[inline]
 fn my3_on_accent() -> u32 {
@@ -1798,6 +1865,32 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 let card_h = (h - 178.0).clamp(220.0, 280.0);
                 ui.rounded(content_x, card_y, content_w, card_h, 20.0, my3_surface());
                 ui.border(content_x, card_y, content_w, card_h, 20.0, my3_border());
+
+                // The card's picture: the cave, cropped around the Warden and darkened where the
+                // card's own words sit on it. One key, so a world's picture can take its place
+                // later without touching this code. A missing picture leaves the plain card.
+                const CARD_PICTURE: &str = "card";
+                // Inset by the card's corner radius, so a rectangular picture cannot poke out of the
+                // rounded corners, then faded at its edges so it reads as part of the card.
+                let pad = 10.0_f32.min(card_h * 0.25).min(content_w * 0.25);
+                let (px, py) = (content_x + pad, card_y + pad);
+                let (pw, ph) = ((content_w - pad * 2.0).max(1.0), (card_h - pad * 2.0).max(1.0));
+                if paint_cover(&mut ui, CARD_PICTURE, px, py, pw, ph, 0.62, 0.45) {
+                    // Strongest at the left edge, where the title and the subtitle are, thinning out
+                    // over the Warden so the picture is still the thing you see.
+                    ui.fill_gradient(
+                        px,
+                        py,
+                        pw,
+                        ph,
+                        GradientDirection::Horizontal,
+                        color::with_alpha(0x000000, 0.86),
+                        color::with_alpha(0x000000, 0.12),
+                        None,
+                        24,
+                    );
+                    fade_edges(&mut ui, px, py, pw, ph, my3_surface(), 16.0);
+                }
 
                 ui.text(
                     Face::SemiBold,
