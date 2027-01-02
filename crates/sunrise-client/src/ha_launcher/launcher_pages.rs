@@ -1100,41 +1100,56 @@ impl Launcher {
     /// short flash after the tap lands. Shared by the legacy frame and the shell so a tap looks the
     /// same whichever one drew the frame.
     fn draw_press_feedback(&mut self, ui: &mut Ui) {
+        // Every control in the launcher gets the same answer to a finger: a soft fill and a real
+        // border around the control's own shape while it is held, then the same pair fading out
+        // after the tap lands. The fill alone was invisible on a quick tap and it did not show the
+        // control's outline, which is what he kept asking for.
+        let accent = my3_accent();
+        let tint = |alpha: f32| {
+            crate::ha_launcher::client::hud::rgba(
+                (accent & 0xFF) as u8,
+                ((accent >> 8) & 0xFF) as u8,
+                ((accent >> 16) & 0xFF) as u8,
+                alpha.clamp(0.0, 255.0) as u8,
+            )
+        };
+        let plate = |ui: &mut Ui, [x, y, w, h]: [f32; 4], k: f32| {
+            let radius = (h * 0.42).clamp(10.0, 22.0);
+            ui.rounded(
+                x,
+                y,
+                w,
+                h,
+                radius,
+                crate::ha_launcher::client::hud::rgba(255, 255, 255, (48.0 * k).clamp(0.0, 255.0) as u8),
+            );
+            ui.stroke_rounded(x, y, w, h, radius, 2.0, tint(235.0 * k));
+        };
         if self.mouse_down || self.drag.as_ref().is_some_and(|drag| !drag.moved) {
             let point = [
                 self.cursor.0 as f32 / ui.density,
                 self.cursor.1 as f32 / ui.density,
             ];
-            if let Some(([x, y, w, h], _)) = self.targets.iter().rev().find(|(rect, _)| {
+            if let Some((rect, _)) = self.targets.iter().rev().find(|(rect, _)| {
                 point[0] >= rect[0]
                     && point[0] <= rect[0] + rect[2]
                     && point[1] >= rect[1]
                     && point[1] <= rect[1] + rect[3]
             }) {
-                ui.rounded(
-                    *x,
-                    *y,
-                    *w,
-                    *h,
-                    (*h * 0.42).clamp(10.0, 22.0),
-                    crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
-                );
+                plate(ui, *rect, 1.0);
             }
         }
+        // The release flash: long enough to see on a fast tap, and it fades rather than blinking
+        // off, so the eye catches the control that was just pressed.
+        const FLASH: std::time::Duration = std::time::Duration::from_millis(420);
         if !self.mouse_down
             && self.drag.is_none()
             && let Some((action, time)) = self.feedback
-            && time.elapsed() < std::time::Duration::from_millis(160)
-            && let Some(([x, y, w, h], _)) = self.targets.iter().find(|(_, a)| *a == action)
+            && time.elapsed() < FLASH
+            && let Some((rect, _)) = self.targets.iter().find(|(_, a)| *a == action)
         {
-            ui.rounded(
-                *x,
-                *y,
-                *w,
-                *h,
-                (*h * 0.42).clamp(10.0, 22.0),
-                crate::ha_launcher::client::hud::rgba(255, 255, 255, 36),
-            );
+            let k = 1.0 - time.elapsed().as_secs_f32() / FLASH.as_secs_f32();
+            plate(ui, *rect, k * k);
         }
     }
 
