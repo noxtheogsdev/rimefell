@@ -2128,10 +2128,19 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
                 ui.fill(cx - w * 0.5, y, w, t * 1.05, color);
             }
         }
+        // A newspaper card, the way the board draws it: a filled tile with a tall column on the
+        // left and two short rows on the right cut out of it. The cut-outs are drawn in the rail's
+        // own colour, so they read as holes rather than as more ink.
         Glyph::News => {
-            ui.border(cx - s, cy - s * 0.8, s * 2.0, s * 1.6, f.len(3.0), color);
-            for i in 0..3 {
-                ui.fill(cx - s * 0.7, cy - s * 0.4 + i as f32 * s * 0.45, s * 1.4, t * 0.7, color);
+            let side = s * 1.3;
+            let x = cx - side * 0.5;
+            let y = cy - side * 0.5;
+            ui.rounded(x, y, side, side, f.len(5.0), color);
+            let bg = paint(d::RAIL);
+            ui.rounded(x + side * 0.18, y + side * 0.18, side * 0.22, side * 0.64, f.len(2.0), bg);
+            for i in 0..2 {
+                let ry = y + side * 0.2 + i as f32 * side * 0.3;
+                ui.rounded(x + side * 0.46, ry, side * 0.36, side * 0.18, f.len(2.0), bg);
             }
         }
         // A solid play triangle, the second mark in the render's rail.
@@ -2187,11 +2196,19 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
             ui.fill(cx - s, cy - s * 0.4, s * 2.0, s * 1.3, color);
             ui.fill(cx - s * 0.45, cy - s, s * 0.9, t, color);
         }
-        // A four-point star, the fifth mark in the render: two long diamonds crossed.
+        // A four-point star: four triangles meeting at the centre, so the edges curve in the way the
+        // board draws them. Two crossed bars read as a plus sign, not a star.
         Glyph::Settings => {
-            for i in 0..2 {
-                let (dx, dy) = if i == 0 { (s * 0.95, s * 0.26) } else { (s * 0.26, s * 0.95) };
-                ui.fill(cx - dx, cy - dy, dx * 2.0, dy * 2.0, color);
+            let steps = 10;
+            for i in 0..steps {
+                let k = i as f32 / (steps as f32 - 1.0);
+                let w = s * 0.34 * k;
+                let band = s / steps as f32 + 0.4;
+                let d = s * (1.0 - k);
+                ui.fill(cx - w, cy - d - band, w * 2.0, band, color);
+                ui.fill(cx - w, cy + d, w * 2.0, band, color);
+                ui.fill(cx - d - band, cy - w, band, w * 2.0, color);
+                ui.fill(cx + d, cy - w, band, w * 2.0, color);
             }
         }
         Glyph::Help => {
