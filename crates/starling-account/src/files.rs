@@ -404,7 +404,7 @@ pub fn download_reusing(
         };
         if sha1 != pinned {
             return Err(format!(
-                "The {v} version file lists another {key} jar than Starling pins."
+                "The {v} version file lists another {key} jar than Rimefell pins."
             ));
         }
         Ok(Item {
