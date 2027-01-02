@@ -15,18 +15,6 @@ use winit::{
 };
 
 thread_local! {
-    /// The shell's profile and mod lists, rebuilt at most every two seconds. Both come from the
-    /// filesystem, and reading the whole profiles tree on every frame was the largest per-frame
-    /// cost on the screen the player actually sits on.
-    static SHELL_LISTS: std::cell::RefCell<
-        Option<(
-            std::time::Instant,
-            u32,
-            Vec<crate::ha_launcher::rimefell_ui::ListRow>,
-            Vec<crate::ha_launcher::rimefell_ui::ListRow>,
-        )>,
-    > =
-        const { std::cell::RefCell::new(None) };
     /// Set when the Rimefell shell panicked while drawing a frame. From then on the launcher draws
     /// its original pages instead: a launcher that fails to draw is worse than an old-looking one.
     static SHELL_BROKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -41,7 +29,142 @@ thread_local! {
 /// created, switched, renamed or deleted, and whenever a mod is installed or removed: a list that
 /// lags two seconds behind the tap reads as a launcher that ignored it.
 pub(crate) fn invalidate_shell_lists() {
-    SHELL_LISTS.with(|c| *c.borrow_mut() = None);
+    // Cleared, not rebuilt: the next draw builds it once and the worker takes over from there.
+    if let Ok(mut slot) = shell_snapshot().lock() {
+        *slot = None;
+    }
+}
+
+/// The shell's filesystem-backed lists: the profiles, the mods installed in the one that is open,
+/// and the screenshots in the game folder.
+#[derive(Clone)]
+struct ShellSnapshot {
+    profile: u32,
+    home: std::path::PathBuf,
+    instances: Vec<crate::ha_launcher::rimefell_ui::ListRow>,
+    mods: Vec<crate::ha_launcher::rimefell_ui::ListRow>,
+    shots: Vec<String>,
+}
+
+fn shell_snapshot() -> &'static std::sync::Mutex<Option<ShellSnapshot>> {
+    static SNAPSHOT: std::sync::OnceLock<std::sync::Mutex<Option<ShellSnapshot>>> =
+        std::sync::OnceLock::new();
+    SNAPSHOT.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+fn shell_wanted() -> &'static std::sync::Mutex<(u32, std::path::PathBuf, std::path::PathBuf)> {
+    static WANTED: std::sync::OnceLock<std::sync::Mutex<(u32, std::path::PathBuf, std::path::PathBuf)>> =
+        std::sync::OnceLock::new();
+    WANTED.get_or_init(|| std::sync::Mutex::new((0, std::path::PathBuf::new(), std::path::PathBuf::new())))
+}
+
+fn publish_shell_snapshot(snapshot: ShellSnapshot) {
+    if let Ok(mut slot) = shell_snapshot().lock() {
+        *slot = Some(snapshot);
+    }
+}
+
+fn shell_snapshot_matching(profile: u32, home: &std::path::Path) -> Option<ShellSnapshot> {
+    let guard = shell_snapshot().lock().ok()?;
+    guard
+        .as_ref()
+        .filter(|s| s.profile == profile && s.home.as_path() == home)
+        .cloned()
+}
+
+/// The filesystem work, on whatever thread calls it. Nothing here touches the UI.
+fn build_shell_snapshot(
+    profile: u32,
+    home: &std::path::Path,
+    game_home: &std::path::Path,
+) -> ShellSnapshot {
+    let mut instances: Vec<crate::ha_launcher::rimefell_ui::ListRow> = Vec::new();
+    {
+        let mut ids = vec![0u32];
+        ids.extend(
+            std::fs::read_dir(home.join("profiles"))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|e| e.path().is_dir())
+                .filter_map(|e| {
+                    e.file_name()
+                        .to_str()?
+                        .strip_prefix("profile-")?
+                        .parse::<u32>()
+                        .ok()
+                }),
+        );
+        ids.sort_unstable();
+        ids.dedup();
+        const TINTS: [u32; 4] = [0x3DDC84, 0x3FA9F5, 0xF5A623, 0xE05B5B];
+        for (n, id) in ids.into_iter().enumerate() {
+            let home = if id == 0 {
+                home.clone()
+            } else {
+                home.join("profiles").join(format!("profile-{id}"))
+            };
+            let mods = crate::ha_launcher::rimefell_servers::installed(&home)
+                .iter()
+                .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
+                .count();
+            instances.push(crate::ha_launcher::rimefell_ui::ListRow {
+                name: format!("Profile {}", id + 1),
+                note: if id == 0 {
+                    format!("{mods} mods · the game folder")
+                } else {
+                    format!("{mods} mods · its own saves")
+                },
+                badge: None,
+                on: None,
+                tint: TINTS[n % TINTS.len()],
+            });
+        }
+    }
+    let mods: Vec<crate::ha_launcher::rimefell_ui::ListRow> =
+        crate::ha_launcher::rimefell_servers::installed(game_home)
+        .into_iter()
+        .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
+        .map(|e| crate::ha_launcher::rimefell_ui::ListRow {
+            name: e.title.clone(),
+            note: if e.version.is_empty() {
+                e.file.clone()
+            } else {
+                format!("{} · {}", e.version, e.file)
+            },
+            badge: e.verdict.clone(),
+            on: Some(true),
+            tint: 0x3DDC84,
+        })
+        .collect();
+    ShellSnapshot {
+        profile,
+        home: home.to_path_buf(),
+        instances,
+        mods,
+        shots: crate::ha_launcher::rimefell_servers::screenshots(game_home),
+    }
+}
+
+/// Starts the worker that rebuilds the snapshot every two seconds, and tells it which profile and
+/// home the shell is drawing. Safe to call every frame: the thread is started once.
+fn ensure_shell_worker(profile: u32, home: std::path::PathBuf, game_home: std::path::PathBuf) {
+    if let Ok(mut wanted) = shell_wanted().lock() {
+        *wanted = (profile, home, game_home);
+    }
+    static START: std::sync::Once = std::sync::Once::new();
+    START.call_once(|| {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let want = shell_wanted().lock().ok().map(|w| w.clone());
+            if let Some((profile, home, game_home)) = want
+                && !home.as_os_str().is_empty()
+            {
+                let built = build_shell_snapshot(profile, &home, &game_home);
+                publish_shell_snapshot(built);
+            }
+        });
+    });
 }
 
 /// Centralized dynamic theme accessors backed by `crate::ha_launcher::client::ui_theme::active_theme()`.
@@ -1652,100 +1775,23 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 profile_index: self.catalog.config.profile as usize,
             };
             let safe = Self::rimefell_safe_area(ui.density);
-            // The shell's lists are the client's own: its profiles are the instances, and the mods
-            // are what the browser installed into the profile that is open. Nothing is invented; a
-            // profile with nothing installed draws an empty state instead of a sample row.
-            // The cache is keyed by the profile as well as the clock: switching profile changes the
-            // mods list, and a two-second-old list from the previous profile would be a lie.
+            // The shell's lists come from a snapshot built off the draw thread. The walk for the
+            // profiles, the mods and the screenshots used to run inside the draw every two seconds,
+            // which is one long frame the player feels; the draw now only clones what the worker has
+            // already built, and builds it once synchronously when there is nothing yet.
             let profile_now = self.catalog.config.profile;
-            let (instances, mods) = match SHELL_LISTS.with(|c| {
-                c.borrow()
-                    .as_ref()
-                    .filter(|(at, p, _, _)| {
-                        at.elapsed() < std::time::Duration::from_secs(2) && *p == profile_now
-                    })
-                    .map(|(_, _, i, m)| (i.clone(), m.clone()))
-            }) {
-                Some(cached) => cached,
+            let game_home = self.catalog.config.game_home(&self.home);
+            ensure_shell_worker(profile_now, self.home.clone(), game_home.clone());
+            let snapshot = match shell_snapshot_matching(profile_now, &self.home) {
+                Some(ready) => ready,
                 None => {
-            let mut instances: Vec<rimefell_ui::ListRow> = Vec::new();
-            {
-                let mut ids = vec![0u32];
-                ids.extend(
-                    std::fs::read_dir(self.home.join("profiles"))
-                        .into_iter()
-                        .flatten()
-                        .flatten()
-                        .filter(|e| e.path().is_dir())
-                        .filter_map(|e| {
-                            e.file_name()
-                                .to_str()?
-                                .strip_prefix("profile-")?
-                                .parse::<u32>()
-                                .ok()
-                        }),
-                );
-                ids.sort_unstable();
-                ids.dedup();
-                const TINTS: [u32; 4] = [0x3DDC84, 0x3FA9F5, 0xF5A623, 0xE05B5B];
-                for (n, id) in ids.into_iter().enumerate() {
-                    let home = if id == 0 {
-                        self.home.clone()
-                    } else {
-                        self.home.join("profiles").join(format!("profile-{id}"))
-                    };
-                    let mods = crate::ha_launcher::rimefell_servers::installed(&home)
-                        .iter()
-                        .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
-                        .count();
-                    instances.push(rimefell_ui::ListRow {
-                        name: format!("Profile {}", id + 1),
-                        note: if id == 0 {
-                            format!("{mods} mods · the game folder")
-                        } else {
-                            format!("{mods} mods · its own saves")
-                        },
-                        badge: None,
-                        on: None,
-                        tint: TINTS[n % TINTS.len()],
-                    });
-                }
-            }
-            let mods: Vec<rimefell_ui::ListRow> =
-                crate::ha_launcher::rimefell_servers::installed(
-                    &self.catalog.config.game_home(&self.home),
-                )
-                .into_iter()
-                .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
-                .map(|e| rimefell_ui::ListRow {
-                    name: e.title.clone(),
-                    note: if e.version.is_empty() {
-                        e.file.clone()
-                    } else {
-                        format!("{} · {}", e.version, e.file)
-                    },
-                    badge: e.verdict.clone(),
-                    on: Some(true),
-                    tint: 0x3DDC84,
-                })
-                .collect();
-                crate::ha_launcher::rimefell_ui::set_screenshots(
-                    crate::ha_launcher::rimefell_servers::screenshots(
-                        &self.catalog.config.game_home(&self.home),
-                    ),
-                );
-                SHELL_LISTS.with(|c| {
-                    *c.borrow_mut() = Some((
-                        std::time::Instant::now(),
-                        profile_now,
-                        instances.clone(),
-                        mods.clone(),
-                    ));
-                });
-                (instances, mods)
+                    let built = build_shell_snapshot(profile_now, &self.home, &game_home);
+                    publish_shell_snapshot(built.clone());
+                    built
                 }
             };
-            rimefell_ui::set_lists(instances, mods);
+            rimefell_ui::set_lists(snapshot.instances, snapshot.mods);
+            crate::ha_launcher::rimefell_ui::set_screenshots(snapshot.shots);
             // The player's own screenshots, straight out of the game folder. Refreshed with the same
             // two-second cadence as the lists: reading the folder and cloning the names on every
             // frame was the last per-frame filesystem read on the shell's path.
