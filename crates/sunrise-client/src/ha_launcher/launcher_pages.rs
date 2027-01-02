@@ -8058,7 +8058,11 @@ impl Layout {
         // The action row sits at the bottom of the content box, and the card takes everything above
         // it. A floor keeps both on a surface too short for the design, so nothing is negative.
         let action_y = (h - pad - action_h).max(card_y + 132.0);
-        let card_h = (action_y - gap - card_y).max(132.0);
+        let band_h = (action_y - gap - card_y).max(132.0);
+        // On a tall surface the card does not grow into a tall slab of picture with its words
+        // stranded at the top: it keeps a sane height and sits centred in the band instead.
+        let card_h = if h > 620.0 { band_h.min(380.0) } else { band_h };
+        let card_y = card_y + (band_h - card_h) * 0.5;
         Self {
             w,
             h,
