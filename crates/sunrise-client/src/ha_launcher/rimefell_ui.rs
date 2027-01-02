@@ -213,7 +213,14 @@ thread_local! {
 
 /// Hands the shell the player's real screenshots. Empty draws the empty state, never a placeholder.
 pub fn set_screenshots(names: Vec<String>) {
-    SHOTS.with(|s| *s.borrow_mut() = names);
+    // Only when they actually changed: the caller refreshes on a timer, and swapping an identical
+    // list every time would make the page redraw for nothing.
+    SHOTS.with(|s| {
+        let mut slot = s.borrow_mut();
+        if *slot != names {
+            *slot = names;
+        }
+    });
 }
 
 fn screenshots() -> Vec<String> {

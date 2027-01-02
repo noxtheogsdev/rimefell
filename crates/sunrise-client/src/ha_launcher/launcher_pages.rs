@@ -1720,6 +1720,11 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     tint: 0x3DDC84,
                 })
                 .collect();
+                crate::ha_launcher::rimefell_ui::set_screenshots(
+                    crate::ha_launcher::rimefell_servers::screenshots(
+                        &self.catalog.config.game_home(&self.home),
+                    ),
+                );
                 SHELL_LISTS.with(|c| {
                     *c.borrow_mut() = Some((
                         std::time::Instant::now(),
@@ -1732,10 +1737,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 }
             };
             rimefell_ui::set_lists(instances, mods);
-            // The player's own screenshots, straight out of the game folder.
-            rimefell_ui::set_screenshots(crate::ha_launcher::rimefell_servers::screenshots(
-                &self.catalog.config.game_home(&self.home),
-            ));
+            // The player's own screenshots, straight out of the game folder. Refreshed with the same
+            // two-second cadence as the lists: reading the folder and cloning the names on every
+            // frame was the last per-frame filesystem read on the shell's path.
             // What the pill can honestly say: the client prepares the game on its own setup screen,
             // so this only reports the three states it really has.
             rimefell_ui::set_launch(if self.launching {
@@ -6305,6 +6309,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.toggle_bundled_mod(id)?;
                     } else if let Some(idx) = modal.catalog_index {
                         self.catalog.install(&self.home, idx);
+                        invalidate_shell_lists();
                     }
                 }
             }
@@ -6781,6 +6786,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             }
             Some(Action::ConfirmDeleteLocal) => {
                 self.catalog.remove_local(&self.home);
+                invalidate_shell_lists();
                 self.chooser = None;
             }
             Some(Action::Repository) => {
@@ -7141,7 +7147,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 };
                 crate::ha_launcher::platform::show(initial);
             }
-            Some(Action::Install(i)) => self.catalog.install(&self.home, i),
+            Some(Action::Install(i)) => {
+                self.catalog.install(&self.home, i);
+                invalidate_shell_lists();
+            }
             Some(Action::Next) => {
                 self.catalog.offset += 12;
                 self.catalog.search(&self.home);
@@ -7208,6 +7217,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.configure_screen();
                     }
                 }
+                // The list the shell shows has one fewer profile now.
+                invalidate_shell_lists();
                 self.open_chooser(chooser::Kind::Profile);
             }
             Some(Action::OpenNotice) => {
