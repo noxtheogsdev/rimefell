@@ -606,6 +606,11 @@ pub(super) fn button_rounded(
     accent: bool,
     radius: f32,
 ) {
+    // The shell's palette: these buttons sit on the new screen, and the client's own theme made the
+    // chooser's Cancel look like it belonged to a different app.
+    use crate::ha_launcher::rimefell_design as shell;
+    let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+    let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
     let [x, y, w, h] = rect;
     ui.rounded(
         x,
@@ -614,13 +619,13 @@ pub(super) fn button_rounded(
         h,
         radius,
         if accent {
-            my3_accent()
+            shell::H2_VIOLET
         } else {
-            my3_surface_high()
+            shell::H2_FIELD
         },
     );
     if !accent {
-        ui.border(x, y, w, h, radius, my3_border());
+        ui.border(x, y, w, h, radius, line);
     }
     let padding = (w * 0.10).clamp(8.0, 14.0);
     let font = if w < 90.0 {
@@ -648,7 +653,7 @@ pub(super) fn button_rounded(
             x + w - padding - 12.0,
             y + (h - 12.0) * 0.5,
             12.0,
-            if accent { my3_on_accent() } else { my3_muted() },
+            if accent { shell::TEXT } else { dim },
         );
     }
     let left_align = matches!(action, Action::Field(_)) || dropdown.is_some();
@@ -663,7 +668,7 @@ pub(super) fn button_rounded(
         font,
         tx,
         ty,
-        if accent { my3_on_accent() } else { my3_text() },
+        if accent { shell::TEXT } else { shell::TEXT },
         &fitted,
     );
     if let Some(c) = ui.clip_rect(rect) {
@@ -678,13 +683,17 @@ fn toggle(
     on: bool,
     action: Action,
 ) {
+    // Shell palette, like the buttons beside it.
+    use crate::ha_launcher::rimefell_design as shell;
+    let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+    let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
     let [x, y, w, h] = rect;
     ui.text(
         Face::Medium,
         13.5,
         x,
         y + (h - 20.0) * 0.5,
-        if on { my3_accent() } else { my3_muted() },
+        if on { shell::H2_VIOLET } else { dim },
         if on { "Enabled" } else { "Off" },
     );
     let track_x = x + w - 52.0;
@@ -695,7 +704,7 @@ fn toggle(
         50.0,
         26.0,
         13.0,
-        if on { my3_accent() } else { my3_track() },
+        if on { shell::H2_VIOLET } else { crate::ha_launcher::client::hud::rgba(255, 255, 255, 30) },
     );
     ui.rounded(
         track_x + if on { 26.0 } else { 4.0 },
@@ -703,7 +712,7 @@ fn toggle(
         20.0,
         20.0,
         10.0,
-        if on { my3_on_accent() } else { my3_muted() },
+        if on { shell::TEXT } else { dim },
     );
     if let Some(c) = ui.clip_rect([x, y, w, h]) {
         targets.push((c, action));
