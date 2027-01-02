@@ -128,8 +128,12 @@ fn paint_picture(ui: &mut Ui, key: &'static str, x: f32, y: f32, dw: f32, dh: f3
     if !ensure_picture(atlas, key) {
         return false;
     }
+    // `Ui` works in dp; the batch works in GUI pixels, and `Ui` itself converts with
+    // `px_x(v) = (v * density).round()` (android_control_theme.rs:930). The picture has to land on
+    // the same grid as the fills drawn around it, so it converts the same way.
+    let k = ui.density;
     let batch = &mut *ui.batch;
-    batch.picture(atlas, name, x, y, dw, dh, u32::MAX);
+    batch.picture(atlas, name, x * k, y * k, dw * k, dh * k, u32::MAX);
     true
 }
 

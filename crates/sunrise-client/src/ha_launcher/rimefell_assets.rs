@@ -79,9 +79,11 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
 fn cap(key: &str) -> (u32, u32) {
     match key {
         // The launcher's background and its blurred copy are standalone textures, not atlas entries
-        // (see `HudAtlas::put_picture`), so they keep their own size; the cap only guards against a
-        // texture larger than any device will take.
-        "bg" | "bg-blur" => (2048, 2048),
+        // (see `HudAtlas::put_picture`), so the cap only guards against a texture larger than any
+        // device will take. The background keeps its own size; the blurred copy is a soft wash, so
+        // it is halved to a quarter of the memory for no visible difference.
+        "bg" => (2048, 2048),
+        "bg-blur" => (512, 512),
         // The server logos are small to begin with.
         _ => (256, 256),
     }
