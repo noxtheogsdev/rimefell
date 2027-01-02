@@ -21,6 +21,7 @@ thread_local! {
     static SHELL_LISTS: std::cell::RefCell<
         Option<(
             std::time::Instant,
+            u32,
             Vec<crate::ha_launcher::rimefell_ui::ListRow>,
             Vec<crate::ha_launcher::rimefell_ui::ListRow>,
         )>,
@@ -29,6 +30,9 @@ thread_local! {
     /// Set when the Rimefell shell panicked while drawing a frame. From then on the launcher draws
     /// its original pages instead: a launcher that fails to draw is worse than an old-looking one.
     static SHELL_BROKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Why the shell was switched off, so the frame can say so instead of the new screen silently
+    /// turning into the old one.
+    static SHELL_ERROR: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
     static ACTIVE_SLIDER_DRAG: std::cell::Cell<Option<(Action, f32, f32)>> = const { std::cell::Cell::new(None) };
     static SLIDER_TRACK_TARGETS: std::cell::RefCell<Vec<([f32; 4], Action, f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1401,6 +1405,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             Ok(result) => result,
             Err(_) => {
                 SHELL_BROKEN.with(|b| b.set(true));
+                SHELL_ERROR.with(|e| {
+                    *e.borrow_mut() = Some(
+                        "The new interface failed to draw, so the original launcher is showing.\
+                         This build has a fault; the log has the details."
+                            .to_string(),
+                    )
+                });
                 eprintln!("rimefell: the shell panicked while drawing; drawing the original launcher");
                 self.targets.clear();
                 self.draw_pages_with(&mut r, &gui)
@@ -1628,11 +1639,16 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             // The shell's lists are the client's own: its profiles are the instances, and the mods
             // are what the browser installed into the profile that is open. Nothing is invented; a
             // profile with nothing installed draws an empty state instead of a sample row.
+            // The cache is keyed by the profile as well as the clock: switching profile changes the
+            // mods list, and a two-second-old list from the previous profile would be a lie.
+            let profile_now = self.catalog.config.profile;
             let (instances, mods) = match SHELL_LISTS.with(|c| {
                 c.borrow()
                     .as_ref()
-                    .filter(|(at, _, _)| at.elapsed() < std::time::Duration::from_secs(2))
-                    .map(|(_, i, m)| (i.clone(), m.clone()))
+                    .filter(|(at, p, _, _)| {
+                        at.elapsed() < std::time::Duration::from_secs(2) && *p == profile_now
+                    })
+                    .map(|(_, _, i, m)| (i.clone(), m.clone()))
             }) {
                 Some(cached) => cached,
                 None => {
@@ -1698,8 +1714,12 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 })
                 .collect();
                 SHELL_LISTS.with(|c| {
-                    *c.borrow_mut() =
-                        Some((std::time::Instant::now(), instances.clone(), mods.clone()));
+                    *c.borrow_mut() = Some((
+                        std::time::Instant::now(),
+                        profile_now,
+                        instances.clone(),
+                        mods.clone(),
+                    ));
                 });
                 (instances, mods)
                 }
@@ -2546,6 +2566,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 self.list_targets.clear();
                 self.targets.push(([0.0, 0.0, w, h], Action::SkipIntro));
             }
+        }
+        // A shell that failed says so on the screen. Drawing the old launcher and saying nothing
+        // looked like the new interface had simply vanished.
+        if let Some(message) = SHELL_ERROR.with(|e| e.borrow().clone()) {
+            let bar = 30.0;
+            ui.fill(0.0, 0.0, w, bar, crate::ha_launcher::client::hud::rgba(120, 24, 24, 235));
+            ui.text(Face::Medium, 12.0, 10.0, bar * 0.68, 0xFFFFFFFF, &message);
         }
         ui.finish();
 

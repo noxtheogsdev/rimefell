@@ -540,6 +540,7 @@ pub fn set_active(index: usize) {
 /// Draws the whole launcher: the rail, the top bar, and `active`'s page. Returns every control it
 /// drew, in the client's dp, for the caller to wire to its own actions.
 pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> Vec<Hit> {
+    begin_frame();
     let f = Frame::new(w, h, safe, ui.density);
 
     background(ui, w, h);
@@ -710,8 +711,9 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         let rect = f.rect(d::H2_RAIL_X, top, d::H2_RAIL_ICON, d::H2_RAIL_H);
         let on = *index == view.active;
         if on {
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint(d::H2_VIOLET_DIM));
-            ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::H2_VIOLET, 0.9));
+            // The locked treatment: the deep pill colour, no outline. The violet border and the
+            // brighter fill were both off the board.
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint(d::H2_PILL_ACTIVE));
         }
         let ink = if on { paint(d::TEXT) } else { paint_a(d::TEXT, 0.55) };
         glyph(ui, f, item.glyph, rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5, f.len(26.0), ink);
@@ -896,11 +898,13 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mu
     }
 
     // The Online pill and the version chip, inside the hero's top-right corner.
-    let pill_w = f.wid(120.0);
+    let pill_w = f.wid(96.0);
     let pill_h = f.len(38.0);
     let chip_w = f.wid(140.0);
     // Measured on the board, from the hero's own corner: Online first, then the version chip.
-    let pill_x = r[0] + f.wid(d::H2_HERO_ONLINE[0]);
+    // Absolute board positions. The offsets these used to add to the hero's own left edge put the
+    // two pills on top of each other and ran the version chip past the hero and the frame.
+    let pill_x = f.x(1618.0);
     let pill_y = r[1] + f.len(d::H2_HERO_ONLINE[1]);
     // The Online pill says Online only when something has reported a population; otherwise it is
     // not drawn at all, rather than claiming a state nothing confirmed.
@@ -912,7 +916,7 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mu
             paint_a(d::TEXT, 0.8), "Online");
     }
 
-    let chip_x = r[0] + f.wid(d::H2_HERO_VERSION[0]);
+    let chip_x = f.x(1726.0);
     ui.rounded(chip_x, pill_y, chip_w, pill_h, pill_h * 0.5, paint(d::H2_FIELD));
     text(ui, f, Face::Medium, f.len(16.0), chip_x + f.wid(20.0), pill_y + pill_h * 0.5 + f.len(6.0),
         paint_a(d::TEXT, 0.85), &data.version);
@@ -955,6 +959,24 @@ thread_local! {
     /// Which chip was open last, so a list that is closing knows which one it is.
     static LAST_CHIP: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
     static MODAL_ANIM: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+thread_local! {
+    /// The frame's own time step, read once at the start of the draw. Reading the clock twice in one
+    /// frame gave the second caller a near-zero step, which is why the update modal never crossed its
+    /// visibility threshold on the home screen: the chip popup had already taken the frame's time.
+    static FRAME_DT: std::cell::Cell<Option<f32>> = const { std::cell::Cell::new(None) };
+}
+
+/// Reads the frame's time step once. Called at the top of [`draw`].
+fn begin_frame() {
+    let dt = frame_dt();
+    FRAME_DT.with(|c| c.set(Some(dt)));
+}
+
+/// The step this frame was given. Every animation in the frame uses this same number.
+fn dt_this_frame() -> f32 {
+    FRAME_DT.with(|c| c.get()).unwrap_or(0.016)
 }
 
 /// The time since the last draw, capped so a long pause does not jump an animation to its end.
@@ -1111,7 +1133,7 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
         let selected = if open == 1 { i == data.selected } else { i == 0 };
         if selected {
             ui.rounded(left + f.wid(4.0), y, width - f.wid(8.0), row_h - f.len(2.0), f.len(6.0),
-                paint(d::H2_VIOLET_DIM));
+                paint(d::H2_PILL_ACTIVE));
         }
         let fitted = ui.fit_text(Face::Regular, f.len(13.0), item, width - f.wid(26.0));
         text(ui, f, Face::Regular, f.len(13.0), left + f.wid(12.0), y + f.len(19.0),
@@ -1206,7 +1228,7 @@ fn home_profiles(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
         let ph = f.len(34.0);
         let px = r[0] + r[2] - f.wid(30.0) - pill_w;
         let py = cy + (mark - ph) * 0.5;
-        ui.rounded(px, py, pill_w, ph, f.len(10.0), paint(d::H2_VIOLET_DIM));
+        ui.rounded(px, py, pill_w, ph, f.len(10.0), paint(d::H2_PILL_ACTIVE));
         play_glyph(ui, px + f.wid(16.0), py + ph * 0.5, f.len(7.0), paint(d::TEXT));
         text(ui, f, Face::Medium, f.len(14.0), px + f.wid(30.0), py + ph * 0.5 + f.len(5.0),
             paint(d::TEXT), "Play");
@@ -2201,7 +2223,7 @@ fn star(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
 /// The approved update modal: a dimmed page, one panel, the kicker, the title, the body and two
 /// buttons. It is drawn only when the launcher reports a real update, and returns whether it drew.
 fn update_modal(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) -> bool {
-    let dt = frame_dt();
+    let dt = dt_this_frame();
     let ready = update_ready();
     let anim = MODAL_ANIM.with(|a| {
         let next = approach(a.get(), if ready.is_some() { 1.0 } else { 0.0 }, dt, 14.0);

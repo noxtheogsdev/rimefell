@@ -164,6 +164,9 @@ pub const H2_HERO_VERSION: [f32; 2] = [1651., 15.];
 /// The home screen's own violet. The rest of the launcher follows the player's theme colour; this
 /// screen is the approved board and its button face is this violet.
 pub const H2_VIOLET: u32 = color::hex(0x592AC8, 255);
+/// The rail's active pill, and the selected row in a chip's list: the locked, deeper violet the
+/// board uses. #4A239F is the hover/pressed violet, not this.
+pub const H2_PILL_ACTIVE: u32 = color::hex(0x2A1857, 255);
 pub const H2_VIOLET_DIM: u32 = color::hex(0x4A239F, 255);
 /// The primary button's pressed face: the same violet, a step lighter, so the press is visible on a
 /// solid violet button instead of repainting it the colour it already is.
