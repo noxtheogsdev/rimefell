@@ -231,6 +231,10 @@ thread_local! {
     /// The control the finger is holding down. The app sets it on touch-down and clears it on
     /// release, so a press is drawn on the frame it happens rather than after the tap completes.
     static PRESSED: std::cell::RefCell<Option<Act>> = const { std::cell::RefCell::new(None) };
+    /// How far the press has faded in, 0 to 1, so press and release animate instead of switching.
+    static PRESS_ANIM: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    /// The last pressed control's rectangle, kept so the fade-out has something to draw on.
+    static PRESS_LAST: std::cell::RefCell<Option<([f32; 4], f32)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Tells the shell which control is held down right now, so it can draw its pressed state.
@@ -596,30 +600,46 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     hits
 }
 
-/// The held control's pressed state: a wash on the control's own rectangle, drawn last so nothing
-/// covers it, on the frame the finger lands.
+/// The held control's pressed state: a wash and a hairline, drawn on the control's own rectangle and
+/// last, so nothing covers it.
+///
+/// The press is animated rather than switched: it fades in while the finger is down and fades out
+/// from the same rectangle after release, which is what stops the flicker of the first version - a
+/// state that appeared and vanished between two frames, on a rectangle that could move with the
+/// control's own layout.
 fn pressed_wash(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &[Hit]) {
-    if let Some(act) = pressed_control()
+    let dt = dt_this_frame();
+    let held = pressed_control();
+    if let Some(act) = held
         && let Some(h) = hits.iter().find(|h| h.act == act)
     {
-        let r = h.drawn;
-        // The press follows the control's own shape: the controls on this screen are drawn at 10
-        // to 14 design px of corner, so a single half-height cap rounded everything into a pill.
-        let radius = (r[3] * 0.5).min(f.len(12.0));
-        // The press follows the screen it lands on: the home screen's violet, and the theme's own
-        // accent everywhere else, never the old lime.
-        // On a solid violet button a violet wash is invisible, so the press is a lighter violet
-        // with the same hue. Elsewhere the theme's accent wash is enough.
-        // A wash and nothing else: the outline it used to draw read as a border that never went
-        // away, because the press is registered on touch-down and the border stayed until the next
-        // frame after release.
-        let wash = if view.active == 0 {
-            paint_a(d::H2_VIOLET_PRESS, 0.55)
-        } else {
-            paint_a(d::ACCENT, 0.22)
-        };
-        ui.rounded(r[0], r[1], r[2], r[3], radius, wash);
+        // Remembered so the fade-out has a rectangle to draw on after the finger is gone.
+        let radius = (h.drawn[3] * 0.5).min(f.len(12.0));
+        PRESS_LAST.with(|p| *p.borrow_mut() = Some((h.drawn, radius)));
     }
+    let target = if held.is_some() { 1.0 } else { 0.0 };
+    let t = PRESS_ANIM.with(|a| {
+        let next = approach(a.get(), target, dt, 24.0);
+        a.set(next);
+        next
+    });
+    if t <= 0.01 {
+        return;
+    }
+    let Some((r, radius)) = PRESS_LAST.with(|p| *p.borrow()) else {
+        return;
+    };
+    // The press follows the screen it lands on: the home screen's violet, and the theme's own accent
+    // everywhere else.
+    let (wash, line) = if view.active == 0 {
+        (paint_a(d::H2_VIOLET_PRESS, 0.55 * t), paint_a(d::H2_VIOLET_PRESS, 0.95 * t))
+    } else {
+        (paint_a(d::ACCENT, 0.22 * t), paint_a(d::ACCENT, 0.85 * t))
+    };
+    ui.rounded(r[0], r[1], r[2], r[3], radius, wash);
+    // One device pixel, drawn on the same rounded rectangle as the wash, so the outline is
+    // continuous all the way round and does not thicken on the curves.
+    ui.border(r[0], r[1], r[2], r[3], radius, line);
 }
 
 /// The launcher's last message, as a pill at the foot of the screen.
