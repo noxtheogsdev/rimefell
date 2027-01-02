@@ -1214,6 +1214,47 @@ impl<'a> Ui<'a> {
         true
     }
 
+    /// Draw a cached RGBA picture with a sub-rectangle of it in view, so a picture can fill a shape
+    /// of another aspect ratio without being stretched: `uv` is `[u0, v0, u1, v1]` as fractions of
+    /// the picture. The clip is applied to the source rectangle as well as the destination, so a
+    /// caller that clips still gets the part of the picture it asked for.
+    #[allow(clippy::too_many_arguments)]
+    pub fn picture_uv(
+        &mut self,
+        key: &str,
+        w: u32,
+        h: u32,
+        rgba: &[u8],
+        x: f32,
+        y: f32,
+        dw: f32,
+        dh: f32,
+        uv: [f32; 4],
+    ) -> bool {
+        let atlas = self.atlas;
+        let Some(rect) = with_cache(atlas, |c| c.picture(atlas, key, w, h, rgba)) else {
+            return false;
+        };
+        let (x0, y0, x1, y1) = (
+            self.px_x(x),
+            self.px_y(y),
+            self.px_x(x + dw),
+            self.px_y(y + dh),
+        );
+        let du = rect.u1 - rect.u0;
+        let dv = rect.v1 - rect.v0;
+        let (u0, v0) = (
+            rect.u0 + du * uv[0].clamp(0.0, 1.0),
+            rect.v0 + dv * uv[1].clamp(0.0, 1.0),
+        );
+        let (u1, v1) = (
+            rect.u0 + du * uv[2].clamp(0.0, 1.0),
+            rect.v0 + dv * uv[3].clamp(0.0, 1.0),
+        );
+        self.emit_clipped_uv(x0, y0, x1, y1, u0, v0, u1, v1, u32::MAX);
+        true
+    }
+
     /// Draw a single line of text elided to fit within `max_w` dp, inside a `(size * 1.45).round()`
     /// tall line box whose top is `y`; returns the rendered advance in dp.
     pub fn text_clipped(
