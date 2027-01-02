@@ -186,3 +186,100 @@ pub fn full(key: &'static str) -> Option<Picture> {
 pub fn size(key: &'static str) -> Option<(u32, u32)> {
     with(key, |p| (p.width, p.height))
 }
+
+/// The card's picture, resampled to the exact size it will be drawn at: cropped to cover that size
+/// around a focal point, darkened from `dark_left` at its left edge to `dark_right` at its right so
+/// the card's own words stay readable on it, and rounded to `radius` pixels with a soft edge.
+///
+/// The card is a different shape on every screen, so the picture cannot be drawn at its own size and
+/// stretched: it is cropped to cover, and both the scrim and the rounded corners are baked here
+/// because the draw has no rounded clip and a gradient over the card would square its corners off.
+/// Built once per card size; the caller caches it under a name that carries the size.
+pub fn cover_baked(
+    key: &'static str,
+    out_w: u32,
+    out_h: u32,
+    fx: f32,
+    fy: f32,
+    radius: u32,
+    dark_left: f32,
+    dark_right: f32,
+) -> Option<Picture> {
+    with(key, |src| {
+        if out_w == 0 || out_h == 0 || src.width == 0 || src.height == 0 {
+            return None;
+        }
+        let (sw, sh) = (src.width as f32, src.height as f32);
+        let (ow, oh) = (out_w as f32, out_h as f32);
+        // One scale for both axes, the larger the output needs: the source rectangle in view covers
+        // the output exactly, so nothing is stretched and nothing is letterboxed.
+        let scale = (ow / sw).max(oh / sh);
+        let (vw, vh) = (ow / scale, oh / scale);
+        let (fx, fy) = (fx.clamp(0.0, 1.0), fy.clamp(0.0, 1.0));
+        let x0 = fx * (sw - vw).max(0.0);
+        let y0 = fy * (sh - vh).max(0.0);
+        let r = (radius as f32).min(ow * 0.5).min(oh * 0.5);
+        let (dl, dr) = (dark_left.clamp(0.0, 1.0), dark_right.clamp(0.0, 1.0));
+        let mut rgba = Vec::with_capacity((out_w as usize) * (out_h as usize) * 4);
+        for y in 0..out_h {
+            let sy = y0 + (y as f32 + 0.5) * vh / oh - 0.5;
+            for x in 0..out_w {
+                let sx = x0 + (x as f32 + 0.5) * vw / ow - 0.5;
+                let (ix, iy) = (sx.floor(), sy.floor());
+                let (tx, ty) = (sx - ix, sy - iy);
+                let ix0 = ix.max(0.0) as u32;
+                let iy0 = iy.max(0.0) as u32;
+                let ix1 = (ix0 + 1).min(src.width - 1);
+                let iy1 = (iy0 + 1).min(src.height - 1);
+                let at = |px: u32, py: u32| {
+                    let i = ((py * src.width + px) * 4) as usize;
+                    [src.rgba[i], src.rgba[i + 1], src.rgba[i + 2], src.rgba[i + 3]]
+                };
+                let (p00, p10, p01, p11) = (at(ix0, iy0), at(ix1, iy0), at(ix0, iy1), at(ix1, iy1));
+                // The scrim: strongest at the left edge, where the card's words are.
+                let t = (x as f32 + 0.5) / ow;
+                let keep = 1.0 - (dl + (dr - dl) * t);
+                let mut px = [0u8; 4];
+                for c in 0..4 {
+                    let top = f32::from(p00[c]) * (1.0 - tx) + f32::from(p10[c]) * tx;
+                    let bot = f32::from(p01[c]) * (1.0 - tx) + f32::from(p11[c]) * tx;
+                    let mut v = top * (1.0 - ty) + bot * ty;
+                    if c < 3 {
+                        v *= keep;
+                    }
+                    px[c] = v.round().clamp(0.0, 255.0) as u8;
+                }
+                // The card's own rounded corner, cut here because the draw has no rounded clip.
+                if r > 0.0 {
+                    let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let dx = if cx < r {
+                        r - cx
+                    } else if cx > ow - r {
+                        cx - (ow - r)
+                    } else {
+                        0.0
+                    };
+                    let dy = if cy < r {
+                        r - cy
+                    } else if cy > oh - r {
+                        cy - (oh - r)
+                    } else {
+                        0.0
+                    };
+                    if dx > 0.0 && dy > 0.0 {
+                        let d = (dx * dx + dy * dy).sqrt();
+                        let cover = (r - d + 0.5).clamp(0.0, 1.0);
+                        px[3] = (f32::from(px[3]) * cover).round() as u8;
+                    }
+                }
+                rgba.extend_from_slice(&px);
+            }
+        }
+        Some(Picture {
+            width: out_w,
+            height: out_h,
+            rgba,
+        })
+    })
+    .flatten()
+}
