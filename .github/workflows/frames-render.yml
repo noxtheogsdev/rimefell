@@ -10,6 +10,12 @@ name: frames-render
 # pages, so a frame set can never be read as a picture of an app that draws something else.
 on:
   workflow_dispatch:
+  # Branch-local, on the coordinate-rewrite branch only: GitHub offers no Run workflow button for a
+  # workflow file that is not on the default branch, so a push to this one file is how a render is
+  # started here. It never lands on rimefell-port.
+  push:
+    branches: [rimefell-coords]
+    paths: ['frames-trigger.txt']
 permissions:
   contents: write
 concurrency:
