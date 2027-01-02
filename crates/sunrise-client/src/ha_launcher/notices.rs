@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// The site, then the same file in its repository, for the day the domain doesn't answer.
-const SOURCES: [&str; 2] = [
-    "https://starling.vasys.ru/notices.json",
-    "https://raw.githubusercontent.com/starling-client/starling-client.github.io/main/notices.json",
-];
+/// Rimefell has no notice feed of its own. Starling's feed carried Starling's news, in Starling's
+/// name, and showing another product's news inside Rimefell is exactly the leftover branding the
+/// user asked to be removed everywhere. Nothing is fetched until Rimefell has a feed of its own.
+const SOURCES: [&str; 0] = [];
 const MAX_BYTES: u64 = 256 * 1024;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +103,10 @@ pub fn unread(private: &Path, language: &str, version: &str) -> Vec<Notice> {
 
 /// Every message the file has, for News: the newest first, as the file has them.
 pub fn all(private: &Path, language: &str) -> Vec<Notice> {
+    // A file left by an earlier build is Starling's news; it is not shown.
+    if SOURCES.is_empty() {
+        return Vec::new();
+    }
     let Ok(file) = std::fs::read_to_string(kept(private)) else {
         return Vec::new();
     };
