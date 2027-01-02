@@ -1024,7 +1024,14 @@ fn draw_my3_progress_view(
 
     let right_w = ui.measure(Face::Medium, 13.5, subtitle_right);
     let left_x = content_x + badge_w + 10.0;
-    let left_max = (content_w - badge_w - right_w - 24.0).max(60.0);
+    // The right-hand figure is dropped only when the box cannot hold both it and a readable left
+    // label; a floor on the left width used to let the two texts overlap.
+    let show_right = badge_w + right_w + 90.0 <= content_w;
+    let left_max = if show_right {
+        (content_w - badge_w - right_w - 24.0).max(60.0)
+    } else {
+        (content_w - badge_w - 12.0).max(60.0)
+    };
     let left_fitted = ui.fit_text(Face::Regular, 13.5, subtitle_left, left_max);
     ui.text(
         Face::Regular,
@@ -1034,14 +1041,16 @@ fn draw_my3_progress_view(
         my3_muted(),
         &left_fitted,
     );
-    ui.text(
-        Face::Medium,
-        13.5,
-        content_x + content_w - right_w,
-        center_y - 32.0,
-        my3_text(),
-        subtitle_right,
-    );
+    if show_right {
+        ui.text(
+            Face::Medium,
+            13.5,
+            content_x + content_w - right_w,
+            center_y - 32.0,
+            my3_text(),
+            subtitle_right,
+        );
+    }
 
     // Thick Material You 3 rounded progress bar (#9A7BFF on #2B2937) with animated shimmer.
     let bar_y = center_y + 2.0;
@@ -1073,7 +1082,12 @@ fn draw_my3_progress_view(
     } else {
         stage_text.to_owned()
     };
-    let stage_max = (content_w - metrics_w - 16.0).max(80.0);
+    let show_metrics = metrics_w + 100.0 <= content_w;
+    let stage_max = if show_metrics {
+        (content_w - metrics_w - 16.0).max(60.0)
+    } else {
+        content_w
+    };
     let stage_fitted = ui.fit_text(Face::Regular, 13.0, &stage_line, stage_max);
     ui.text(
         Face::Regular,
@@ -1083,21 +1097,26 @@ fn draw_my3_progress_view(
         my3_muted(),
         &stage_fitted,
     );
-    ui.text(
-        Face::Medium,
-        13.0,
-        content_x + content_w - metrics_w,
-        bar_y + 20.0,
-        my3_accent(),
-        &metrics_line,
-    );
+    if show_metrics {
+        ui.text(
+            Face::Medium,
+            13.0,
+            content_x + content_w - metrics_w,
+            bar_y + 20.0,
+            my3_accent(),
+            &metrics_line,
+        );
+    }
 
     // Multi-step visual progress pills row
     if !steps.is_empty() {
         let step_y = bar_y + 48.0;
-        let gap = 6.0;
+        // The pills share the content box exactly: a floor on their width used to push the last one
+        // past the right edge on a narrow surface, so the width is what is left after the gaps and
+        // the labels are fitted into it.
+        let gap = if content_w < 260.0 { 3.0 } else { 6.0 };
         let n = steps.len() as f32;
-        let pill_w = ((content_w - gap * (n - 1.0)) / n).max(36.0);
+        let pill_w = ((content_w - gap * (n - 1.0)) / n).max(1.0);
         for (idx, name) in steps.iter().enumerate() {
             let px = content_x + idx as f32 * (pill_w + gap);
             let done = idx < step_index;
@@ -1118,7 +1137,7 @@ fn draw_my3_progress_view(
             ui.border(px, step_y, pill_w, 26.0, 8.0, border_col);
             let prefix = if done { "✓ " } else { "" };
             let step_txt = format!("{prefix}{name}");
-            let fitted = ui.fit_text(Face::Medium, 11.5, &step_txt, pill_w - 10.0);
+            let fitted = ui.fit_text(Face::Medium, 11.5, &step_txt, (pill_w - 8.0).max(4.0));
             let tw = ui.measure(Face::Medium, 11.5, &fitted);
             ui.text(
                 Face::Medium,
@@ -1952,24 +1971,38 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.catalog.scroll = self.catalog.scroll.min(self.wardrobe.view[2]);
         } else if page.is_catalog() {
             let header_y = 62.0 + slide_y;
+            let header_title = if page == Page::Mods {
+                "Mods"
+            } else if page == Page::Shaders {
+                "Shader Packs"
+            } else {
+                "Resource Packs"
+            };
+            // The source switch sits on the header's trailing edge, so it takes its width first and
+            // the page title is fitted into what is left: the two segments shrink on a narrow content
+            // box instead of sliding over the title.
+            let mut seg_w = 100.0;
+            if page == Page::Shaders {
+                let title_natural = ui.measure(Face::SemiBold, 19.0, header_title);
+                seg_w = ((content_w - title_natural - 18.0 - 6.0) / 2.0).clamp(56.0, 100.0);
+            }
+            let header_max = if page == Page::Shaders {
+                (content_w - (seg_w * 2.0 + 6.0) - 12.0).max(60.0)
+            } else {
+                content_w
+            };
+            let fitted_header = ui.fit_text(Face::SemiBold, 19.0, header_title, header_max);
             ui.text(
                 Face::SemiBold,
                 19.0,
                 content_x,
                 header_y,
                 my3_text(),
-                if page == Page::Mods {
-                    "Mods"
-                } else if page == Page::Shaders {
-                    "Shader Packs"
-                } else {
-                    "Resource Packs"
-                },
+                &fitted_header,
             );
             // Starling: only shader packs have two sources; the Mods page lists the registry alone.
             if page == Page::Shaders {
                 use crate::ha_launcher::shader_catalog::Origin;
-                let seg_w = 100.0;
                 for (i, origin) in [Origin::Sunrise, Origin::Modrinth].into_iter().enumerate() {
                     let rx = content_x + content_w - (2 - i) as f32 * (seg_w + 6.0) + 6.0;
                     let rect = [rx, header_y - 2.0, seg_w, 30.0];
@@ -2864,9 +2897,23 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             for (row_idx, (orig_idx, item)) in filtered.into_iter().enumerate() {
                 let y = top + row_idx as f32 * row_h - self.catalog.scroll;
                 let card_h = 62.0;
-                let toggle_r = [content_x + content_w - 196.0, y + 12.0, 56.0, 38.0];
-                let export_r = [content_x + content_w - 132.0, y + 14.0, 58.0, 34.0];
-                let delete_r = [content_x + content_w - 68.0, y + 14.0, 58.0, 34.0];
+                // Trailing controls take their width first and the title, badge and caption get what
+                // is left. On a narrow content box the switch and the two buttons tighten so the
+                // text keeps a readable width instead of running underneath them.
+                let text_x = content_x + 64.0;
+                let tight = content_w < 430.0;
+                let (sw_w, btn_w, ctrl_gap, edge) = if tight {
+                    (46.0, 48.0, 5.0, 8.0)
+                } else {
+                    (56.0, 58.0, 6.0, 8.0)
+                };
+                let delete_x = content_x + content_w - edge - btn_w;
+                let export_x = delete_x - ctrl_gap - btn_w;
+                let toggle_x = export_x - ctrl_gap - sw_w;
+                let toggle_r = [toggle_x, y + 12.0, sw_w, 38.0];
+                let export_r = [export_x, y + 14.0, btn_w, 34.0];
+                let delete_r = [delete_x, y + 14.0, btn_w, 34.0];
+                let text_w = (toggle_x - text_x - 10.0).max(80.0);
                 self.list_targets
                     .push((toggle_r, Action::ToggleLocal(orig_idx)));
                 self.list_targets
@@ -2935,8 +2982,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 // Status badge pill ("ACTIVE" vs "OFF")
                 let status_str = if item.enabled { "ACTIVE" } else { "OFF" };
                 let status_w = if item.enabled { 48.0 } else { 34.0 };
-                let text_x = content_x + 64.0;
-                let max_title_w = (content_w - 280.0 - status_w).max(60.0);
+                let max_title_w = (text_w - status_w - 8.0).max(40.0);
                 let fitted_title = ui.fit_text(Face::SemiBold, 14.5, &item.title, max_title_w);
                 let title_w = ui.text(
                     Face::SemiBold,
@@ -2971,14 +3017,15 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     status_str,
                 );
 
+                let fitted_cap = ui.fit_text(Face::Regular, 11.5, &item.subtitle, text_w);
                 ui.text_clipped(
                     Face::Regular,
                     11.5,
                     text_x,
                     y + 34.0,
-                    (content_w - 270.0).max(70.0),
+                    text_w,
                     my3_muted(),
-                    &item.subtitle,
+                    &fitted_cap,
                 );
 
                 // Enable/Disable M3 switch + Export & Delete buttons
