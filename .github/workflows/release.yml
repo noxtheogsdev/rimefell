@@ -54,37 +54,91 @@ jobs:
           IN_RUN_ID: ${{ inputs.run_id }}
           IN_TAG: ${{ inputs.tag }}
           IN_ASSET: ${{ inputs.asset_name }}
-      - name: Download the APK from the build run
+      - name: Download the APK from the build run and check it
+        id: build
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          gh run download "${{ steps.req.outputs.run_id }}" -R "${{ github.repository }}" -D dl
+          run_id="${{ steps.req.outputs.run_id }}"
+          tag="${{ steps.req.outputs.tag }}"
+
+          # The commit the APK was built from, not whatever the branch points at now: 0.2.8 was
+          # built on 775101dd and tagged at 0c0e652b because the tag followed the branch.
+          sha=$(gh run view "$run_id" --repo "${{ github.repository }}" --json headSha --jq '.headSha')
+          test -n "$sha"
+          echo "build commit: $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+          gh run download "$run_id" -R "${{ github.repository }}" -D dl
+          mapfile -t apks < <(find dl -type f -name '*.apk')
           find dl -name '*.apk' -print
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one APK in run $run_id, found ${#apks[@]}"
+            exit 1
+          fi
+          apk="${apks[0]}"
+          echo "apk=$apk" >> "$GITHUB_OUTPUT"
+
+          # The tag carries the version, and the APK must carry the same one. The APK's versionName
+          # is what Android shows and what build_apk.py derives from the tag, so a mismatch here
+          # means the wrong artifact is about to be published.
+          if [[ ! "$tag" =~ ^rimefell-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::tag $tag is not rimefell-MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          expected="${BASH_REMATCH[1]}"
+
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          tool=$(find "$sdk/build-tools" -type f \( -name aapt2 -o -name aapt \) -perm -u+x 2>/dev/null \
+            | sort -V | tail -n1 || true)
+          if [ -z "$tool" ]; then
+            echo "::error::no aapt2 or aapt under \$ANDROID_HOME: cannot check the APK's version"
+            exit 1
+          fi
+          actual=$("$tool" dump badging "$apk" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p")
+          echo "tag version: $expected"
+          echo "APK versionName: $actual"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::the APK reports versionName '$actual', the tag says '$expected'"
+            exit 1
+          fi
+
+          # A tag that already exists elsewhere is a failure, not something to publish over: this is
+          # the 0.2.8 case, and it needs a deliberate correction, not a silent overwrite.
+          git fetch --quiet origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null || true
+          if existing=$(git rev-parse -q --verify "$tag^{commit}"); then
+            if [ "$existing" != "$sha" ]; then
+              echo "::error::tag $tag already points at $existing, but the APK was built from $sha"
+              exit 1
+            fi
+          fi
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           asset="${{ steps.req.outputs.asset }}"
-          apk=$(find dl -name '*.apk' | head -n1)
+          apk="${{ steps.build.outputs.apk }}"
+          sha="${{ steps.build.outputs.sha }}"
           test -n "$apk"
           cp "$apk" "$asset"
           size=$(stat -c%s "$asset")
-          sha=$(sha256sum "$asset" | cut -d' ' -f1)
-          echo "$asset: $size bytes, sha256 $sha"
+          checksum=$(sha256sum "$asset" | cut -d' ' -f1)
+          echo "$asset: $size bytes, sha256 $checksum"
           {
             echo "Pre-release build, not a finished product."
             echo
             echo "| file | size (bytes) | sha256 |"
             echo "| --- | --- | --- |"
-            echo "| $asset | $size | $sha |"
+            echo "| $asset | $size | $checksum |"
             echo
+            echo "Built from commit $sha."
             echo "arm64-v8a, signed with Rimefell's release key."
           } > notes.md
           gh release create "${{ steps.req.outputs.tag }}" "$asset" \
             --repo "${{ github.repository }}" \
-            --target rimefell-port \
+            --target "$sha" \
             --title "Rimefell ${{ steps.req.outputs.tag }}" \
             --prerelease \
             --notes-file notes.md
