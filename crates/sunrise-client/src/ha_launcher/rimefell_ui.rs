@@ -268,6 +268,60 @@ fn news_items() -> Vec<(String, String)> {
 thread_local! {
     /// Which Help topic is open: 0 is the list, 1..4 are the topics.
     static HELP_TOPIC: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Which Settings card is open: 0 is the cards, 1..6 are the cards in order. Every card used to
+    /// open the same Settings screen, so all six read as one card that could not be entered.
+    static SETTINGS_CARD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Opens a Settings card; 0 goes back to the cards.
+pub fn set_settings_card(card: usize) {
+    SETTINGS_CARD.with(|c| c.set(card));
+}
+
+/// The rows under each Settings card: title, note, and the tag the launcher dispatches on. One
+/// table feeds the drawing and the tap, so a row cannot appear without something behind it. A row
+/// with an empty tag is one whose control really lives in the game, and says so when tapped.
+pub fn settings_rows(card: usize) -> &'static [(&'static str, &'static str, &'static str)] {
+    match card {
+        0 => &[
+            ("Renderer", "OpenGL ES or Vulkan, applied to the game", "renderer"),
+            ("Resolution scale", "How large the game's framebuffer is", "render_scale"),
+            ("Worker threads", "How many threads the game may use", "worker"),
+            ("Graphics preset", "Fast, fancy or balanced", "graphics_preset"),
+            ("Frame limit", "Cap the game's frame rate", "max_fps"),
+            ("Vertical sync", "Match the screen's refresh", "vsync"),
+        ],
+        1 => &[
+            ("Launcher UI scale", "Adapts the launcher to your phone's DPI", "ui_scale"),
+            ("Profile", "Which profile the launcher opens", "profile"),
+            ("Input", "Where input comes from: touch, or mouse and keyboard", "input_host"),
+            ("Launcher animations", "The launcher's own motion, on or off", "launcher_animations"),
+            ("Open straight into the game", "Skip the launcher on the next start", "open_directly"),
+        ],
+        2 => &[
+            ("Touch layout", "Pick the in-game HUD preset", "control_profile"),
+            ("Control editor", "Button size, sensitivity and placement", "control_editor"),
+            ("Buttons and sensitivity", "Set in game, under Pause then Controls", ""),
+        ],
+        3 => &[
+            ("Super performance mode", "Trades detail for frame rate", "super_perf"),
+            ("Battery performance mode", "Less work on battery", "battery_perf"),
+            ("Max frame rate mode", "Uncap the frame rate", "max_fps_mode"),
+            ("Fast chunk upload", "Hand chunks to the game sooner", "fast_chunk"),
+            ("Leaf culling", "Skip leaves that cannot be seen", "leaves"),
+        ],
+        4 => &[
+            ("Logs", "The launcher's own log", "logs"),
+            ("Export diagnostics", "Write a report you can send", "export_diagnostics"),
+            ("Open reports folder", "Where the reports are kept", "reports_folder"),
+        ],
+        5 => &[
+            ("Microsoft account", "Sign in, or see who is signed in", "account"),
+            ("Saved accounts", "Switch between accounts", "saved_accounts"),
+            ("Sign out", "Forget the account on this device", "sign_out"),
+        ],
+        _ => &[],
+    }
 }
 
 /// Opens a Help topic; 0 goes back to the list.
@@ -477,8 +531,12 @@ pub enum Act {
     PageAction,
     /// A row of the current page, by index: a mod toggle, an instance's Play.
     Row(usize),
-    /// A settings card, by index.
+    /// A settings card, by index: opens that card's own page.
     SettingsCard(usize),
+    /// Back from a card's page to the cards.
+    SettingsBack,
+    /// A row under a Settings card: which card, which row.
+    SettingsRow(usize, usize),
     /// One of the footer buttons, by index.
     Footer(usize),
     /// "Sign out" on the profile.
@@ -1802,9 +1860,6 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
 }
 
 fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Settings", "Everything for the launcher and the game", "Reset") {
-        hit(hits, rect, Act::PageAction);
-    }
     let cards = [
         ("Video Settings", "Rendering, resolution and performance", Glyph::Themes),
         ("Launcher Settings", "Theme customization, profiles, DPI scale and preferences", Glyph::Settings),
@@ -1813,6 +1868,36 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         ("Diagnostics", "Logs, device info and troubleshooting", Glyph::News),
         ("Account", "Microsoft and Xbox sign-in", Glyph::Profile),
     ];
+    // A card's own page: its rows, with Back where the heading's action was. The rows run the
+    // launcher's real controls, so the card opens the chooser or toggle the setting already has.
+    let open = SETTINGS_CARD.with(|c| c.get());
+    if open > 0 && open <= cards.len() {
+        let (name, note, _) = cards[open - 1];
+        if let Some(rect) = page_head(ui, f, name, note, "Back") {
+            hit(hits, rect, Act::SettingsBack);
+        }
+        let rows = settings_rows(open - 1);
+        if rows.is_empty() {
+            empty_state(ui, f, "Nothing here yet", "This card has no settings in this build.");
+        } else {
+            rows_plate(ui, f, rows.len());
+            for (i, (title, row_note, _)) in rows.iter().enumerate() {
+                let r = row_rect(f, i);
+                text(ui, f, Face::Medium, f.len(38.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
+                    paint(d::TEXT), title);
+                text(ui, f, Face::Regular, f.len(28.5), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+                    paint_a(d::TEXT, d::TEXT_FAINT), row_note);
+                chevron_right(ui, f, r[0] + r[2] - f.wid(30.0), r[1] + r[3] / 2.0,
+                    paint_a(d::TEXT, d::TEXT_DIM));
+                hit(hits, r, Act::SettingsRow(open - 1, i));
+            }
+        }
+        footer_buttons(ui, f, hits);
+        return;
+    }
+    if let Some(rect) = page_head(ui, f, "Settings", "Everything for the launcher and the game", "Reset") {
+        hit(hits, rect, Act::PageAction);
+    }
     let gap_x = 23.0;
     let gap_y = 19.0;
     let w = (d::RIGHT - d::LEFT - gap_x) / 2.0;
@@ -1835,6 +1920,11 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         hit(hits, r, Act::SettingsCard(i));
     }
 
+    footer_buttons(ui, f, hits);
+}
+
+/// The three links at the foot of Settings: the team's news, the Discord and the repository.
+fn footer_buttons(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let buttons = ["News", "Discord", "GitHub"];
     let mut bx = f.x(d::RIGHT);
     for (i, label) in buttons.iter().enumerate().rev() {

@@ -7013,6 +7013,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 match act {
                     Act::Rail(index) => {
                         crate::ha_launcher::rimefell_ui::set_active(index);
+                        // The rail starts a page at its top, so an open Settings card closes.
+                        crate::ha_launcher::rimefell_ui::set_settings_card(0);
                         if let Some(page) = RIMEFELL_RAIL_PAGES.get(index).copied().flatten() {
                             self.open_page(page);
                         }
@@ -7065,7 +7067,56 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.login.sign_out();
                         self.refresh_wardrobe_account();
                     }
-                    Act::SettingsCard(_) => self.open_page(Page::Settings),
+                    // A card opens its own page, not the Settings screen again: all six used to
+                    // land on the same page, so every card read as the same card.
+                    Act::SettingsCard(index) => {
+                        crate::ha_launcher::rimefell_ui::set_settings_card(index + 1);
+                    }
+                    Act::SettingsBack => crate::ha_launcher::rimefell_ui::set_settings_card(0),
+                    // A row runs the launcher's own control for that setting, so the card opens the
+                    // real chooser or toggle instead of a second copy of it. The tag comes from the
+                    // same table the row was drawn from.
+                    Act::SettingsRow(card, row) => {
+                        let entry = crate::ha_launcher::rimefell_ui::settings_rows(card).get(row).copied();
+                        let action = match entry.map_or("", |row| row.2) {
+                            "renderer" => Some(Action::Renderer),
+                            "render_scale" => Some(Action::RenderScale),
+                            "worker" => Some(Action::WorkerLimit),
+                            "graphics_preset" => Some(Action::CycleGraphicsPreset),
+                            "max_fps" => Some(Action::CycleMaxFps),
+                            "vsync" => Some(Action::ToggleVsync),
+                            "ui_scale" => Some(Action::UiScale),
+                            "profile" => Some(Action::Profile),
+                            "input_host" => Some(Action::InputHost),
+                            "launcher_animations" => Some(Action::ToggleLauncherAnimations),
+                            "open_directly" => Some(Action::ToggleOpenDirectly),
+                            "control_profile" => Some(Action::ControlProfileChooser),
+                            "control_editor" => Some(Action::OpenControlEditor),
+                            "super_perf" => Some(Action::ToggleSuperPerf),
+                            "battery_perf" => Some(Action::ToggleBatteryPerf),
+                            "max_fps_mode" => Some(Action::ToggleMaxFpsMode),
+                            "fast_chunk" => Some(Action::ToggleFastChunkUpload),
+                            "leaves" => Some(Action::ToggleExperimentalLeaves),
+                            "logs" => Some(Action::Logs),
+                            "export_diagnostics" => Some(Action::ExportDiagnostics),
+                            "reports_folder" => Some(Action::OpenReportsFolder),
+                            "account" => Some(Action::Account),
+                            "saved_accounts" => Some(Action::SavedAccounts),
+                            "sign_out" => Some(Action::SignOut),
+                            _ => None,
+                        };
+                        match action {
+                            Some(action) => self.action(action, events)?,
+                            // A row with no control says where the setting really lives rather
+                            // than tapping into nothing.
+                            None => {
+                                let title = entry.map_or("That setting", |row| row.0);
+                                self.catalog.status = format!(
+                                    "{title} is set in game, under Pause then Controls."
+                                );
+                            }
+                        }
+                    }
                     // The account tile at the foot of the rail opens the profile page.
                     Act::Avatar => {
                         crate::ha_launcher::rimefell_ui::set_active(8);
