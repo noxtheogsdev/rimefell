@@ -1564,7 +1564,11 @@ fn draw_store(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 }
 
 fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Profile", "Microsoft account", "Sign out") {
+    // The account line says what the launcher knows: a Microsoft sign-in when there is one, and
+    // "Not signed in" when there is not, rather than always claiming a Microsoft account.
+    let signed_in = !view.account.trim().is_empty();
+    let subtitle = if signed_in { "Microsoft account" } else { "Not signed in" };
+    if let Some(rect) = page_head(ui, f, "Profile", subtitle, "Sign out") {
         hit(hits, rect, Act::SignOut);
     }
 
@@ -1610,6 +1614,17 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
         hit(hits, rect, Act::PageAction);
     }
     let rows = view.servers.len();
+    // An empty server list used to draw an empty plate and nothing else, which reads as a page that
+    // failed rather than a page with nothing on it yet.
+    if rows == 0 {
+        empty_state(
+            ui,
+            f,
+            "No servers yet",
+            "The server list has not reported anything in this build.",
+        );
+        return;
+    }
     let shown = rows.clamp(1, LIST_ROWS);
     let off = list_offset(7, rows, f);
     list_plate(ui, f, shown);
