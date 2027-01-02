@@ -2053,7 +2053,9 @@ fn quick_glyph(ui: &mut Ui, f: &Frame, i: usize, cx: f32, cy: f32, s: f32) {
 
 /// The rail's twelve glyphs, drawn from the design's shapes.
 fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u32) {
-    let t = (s * 0.22).max(1.5);
+    // The render's rail marks are drawn at a heavier weight than the first pass used: at 26 dp the
+    // old 0.22 stroke thinned to a hairline on a phone and read as a broken outline.
+    let t = (s * 0.30).max(2.0);
     match kind {
         Glyph::Home => {
             ui.fill(cx - s, cy - t / 2.0, s * 2.0, t, color);
@@ -2061,7 +2063,7 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
             ui.fill(cx - s * 0.55, cy + t / 2.0, s * 1.1, s * 0.6, color);
         }
         Glyph::News => {
-            ui.border(cx - s, cy - s * 0.8, s * 2.0, s * 1.6, f.len(2.0), color);
+            ui.border(cx - s, cy - s * 0.8, s * 2.0, s * 1.6, f.len(3.0), color);
             for i in 0..3 {
                 ui.fill(cx - s * 0.7, cy - s * 0.4 + i as f32 * s * 0.45, s * 1.4, t * 0.7, color);
             }
@@ -2089,13 +2091,13 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
             }
         }
         Glyph::Screenshots => {
-            ui.border(cx - s, cy - s * 0.7, s * 2.0, s * 1.4, f.len(2.5), color);
+            ui.border(cx - s, cy - s * 0.7, s * 2.0, s * 1.4, f.len(3.0), color);
             ui.border(cx - s * 0.35, cy - s * 0.35, s * 0.7, s * 0.7, s * 0.35, color);
         }
         Glyph::Servers => {
             for i in 0..2 {
                 let y = cy - s * 0.75 + i as f32 * s * 0.85;
-                ui.border(cx - s, y, s * 2.0, s * 0.6, f.len(2.0), color);
+                ui.border(cx - s, y, s * 2.0, s * 0.6, f.len(3.0), color);
                 ui.fill(cx + s * 0.5, y + s * 0.22, t, t, color);
             }
         }
