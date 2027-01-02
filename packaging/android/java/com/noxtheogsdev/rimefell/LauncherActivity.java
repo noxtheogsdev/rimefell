@@ -321,7 +321,20 @@ public final class LauncherActivity extends Activity {
             @Override
             public void run() {
                 inbox.mkdirs();
-                File part = new File(inbox, name + ".part");
+                // The name is claimed before anything is written, so two files with the same name
+                // cannot truncate or replace each other: the second becomes "name (2).ext", the
+                // rule SunriseImport already uses for its own imports.
+                File destination;
+                File part;
+                synchronized (INBOX_LOCK) {
+                    destination = free(inbox, name);
+                    part = new File(inbox, destination.getName() + ".part");
+                    try {
+                        part.createNewFile();
+                    } catch (Exception e) {
+                        android.util.Log.w("starling", "could not claim " + destination.getName(), e);
+                    }
+                }
                 try (InputStream in = activity.getContentResolver().openInputStream(file);
                         OutputStream out = new FileOutputStream(part)) {
                     if (in == null) {
@@ -335,7 +348,7 @@ public final class LauncherActivity extends Activity {
                     part.delete();
                     android.util.Log.w("starling", "could not receive " + name, e);
                 }
-                if (part.exists() && !part.renameTo(new File(inbox, name))) {
+                if (part.exists() && !part.renameTo(destination)) {
                     part.delete();
                 }
                 if (done != null) {
@@ -343,6 +356,28 @@ public final class LauncherActivity extends Activity {
                 }
             }
         }, "starling-receive").start();
+    }
+
+    /** One lock for the inbox: the name is chosen and claimed under it, so two receives cannot
+     *  pick the same name between them. */
+    private static final Object INBOX_LOCK = new Object();
+
+    /** A name in the inbox that nothing else is using, the way SunriseImport names an import. */
+    private static File free(File inbox, String name) {
+        String stem = name;
+        String extension = "";
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            stem = name.substring(0, dot);
+            extension = name.substring(dot);
+        }
+        File candidate = new File(inbox, name);
+        for (int i = 2;
+                candidate.exists() || new File(inbox, candidate.getName() + ".part").exists();
+                i++) {
+            candidate = new File(inbox, stem + " (" + i + ")" + extension);
+        }
+        return candidate;
     }
 
     /** The file's name as the app it came from shows it, without folders. */

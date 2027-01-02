@@ -72,15 +72,15 @@ public final class GameFolderProvider extends DocumentsProvider {
     public Cursor queryRoots(String[] projection) throws FileNotFoundException {
         MatrixCursor cursor = new MatrixCursor(projection == null ? ROOT_COLUMNS : projection);
         MatrixCursor.RowBuilder row = cursor.newRow();
-        row.add(Root.COLUMN_ROOT_ID, GameFolder.ROOT);
-        row.add(Root.COLUMN_DOCUMENT_ID, GameFolder.ROOT);
-        row.add(Root.COLUMN_TITLE, title());
+        put(row, cursor, Root.COLUMN_ROOT_ID, GameFolder.ROOT);
+        put(row, cursor, Root.COLUMN_DOCUMENT_ID, GameFolder.ROOT);
+        put(row, cursor, Root.COLUMN_TITLE, title());
         // SUPPORTS_CREATE: without it the system does not offer this place to copy to.
         row.add(Root.COLUMN_FLAGS,
                 Root.FLAG_LOCAL_ONLY | Root.FLAG_SUPPORTS_CREATE | Root.FLAG_SUPPORTS_IS_CHILD);
-        row.add(Root.COLUMN_ICON, getContext().getApplicationInfo().icon);
-        row.add(Root.COLUMN_MIME_TYPES, "*/*");
-        row.add(Root.COLUMN_AVAILABLE_BYTES, folder().file(GameFolder.ROOT).getUsableSpace());
+        put(row, cursor, Root.COLUMN_ICON, getContext().getApplicationInfo().icon);
+        put(row, cursor, Root.COLUMN_MIME_TYPES, "*/*");
+        put(row, cursor, Root.COLUMN_AVAILABLE_BYTES, folder().file(GameFolder.ROOT).getUsableSpace());
         return cursor;
     }
 
@@ -126,12 +126,24 @@ public final class GameFolderProvider extends DocumentsProvider {
             flags |= Document.FLAG_SUPPORTS_DELETE | Document.FLAG_SUPPORTS_RENAME;
         }
         MatrixCursor.RowBuilder row = cursor.newRow();
-        row.add(Document.COLUMN_DOCUMENT_ID, id);
-        row.add(Document.COLUMN_DISPLAY_NAME, GameFolder.ROOT.equals(id) ? title() : file.getName());
-        row.add(Document.COLUMN_MIME_TYPE, directory ? Document.MIME_TYPE_DIR : mimeType(file.getName()));
-        row.add(Document.COLUMN_FLAGS, flags);
-        row.add(Document.COLUMN_SIZE, directory ? null : Long.valueOf(file.length()));
-        row.add(Document.COLUMN_LAST_MODIFIED, file.lastModified());
+        put(row, cursor, Document.COLUMN_DOCUMENT_ID, id);
+        put(row, cursor, Document.COLUMN_DISPLAY_NAME, GameFolder.ROOT.equals(id) ? title() : file.getName());
+        put(row, cursor, Document.COLUMN_MIME_TYPE, directory ? Document.MIME_TYPE_DIR : mimeType(file.getName()));
+        put(row, cursor, Document.COLUMN_FLAGS, flags);
+        put(row, cursor, Document.COLUMN_SIZE, directory ? null : Long.valueOf(file.length()));
+        put(row, cursor, Document.COLUMN_LAST_MODIFIED, file.lastModified());
+    }
+
+    /** Adds a value only when the caller asked for that column.
+     *
+     * A MatrixCursor is built from the caller's projection, and adding any column it left out
+     * throws, so a client asking for a subset (the Files app asks for its own) got an exception
+     * instead of a listing. Only the columns in the projection are filled.
+     */
+    private static void put(MatrixCursor.RowBuilder row, MatrixCursor cursor, String column, Object value) {
+        if (cursor.getColumnIndex(column) >= 0) {
+            row.add(column, value);
+        }
     }
 
     /** By extension: the game's own kinds, then what Android knows. */
