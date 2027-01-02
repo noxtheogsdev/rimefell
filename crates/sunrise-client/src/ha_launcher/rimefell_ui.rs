@@ -669,6 +669,23 @@ fn glow(ui: &mut Ui, f: &Frame) {
 /// destinations than the board shows; these six are the ones on it, in its order.
 const HOME_RAIL: [usize; 6] = [0, 2, 8, 3, 10, 1];
 
+/// The mark at the head of the rail: a feather, the way the frozen board draws it. A leaf-shaped
+/// blade on a diagonal with a shaft through it, built from short segments. The first version drew a
+/// stem with four barbs, which read as a wheat ear rather than the render's mark.
+fn feather(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, ink: u32) {
+    let steps = 16;
+    for i in 0..steps {
+        let t = i as f32 / (steps as f32 - 1.0);
+        let w = (std::f32::consts::PI * t).sin() * s * 0.46;
+        let x = cx - s * 0.55 + t * s * 1.1;
+        let y = cy + s * 0.55 - t * s * 1.1;
+        let k = w * 0.707;
+        segment(ui, x - k, y - k, x + k, y + k, f.len(2.6), ink);
+    }
+    // The shaft, a little past both ends of the blade.
+    segment(ui, cx - s * 0.7, cy + s * 0.7, cx + s * 0.62, cy - s * 0.62, f.len(2.2), ink);
+}
+
 fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let rail = f.rect(0.0, 0.0, d::RAIL_W, d::DESIGN_H);
     ui.fill(rail[0], rail[1], rail[2], rail[3], paint(d::RAIL));
@@ -678,12 +695,7 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let mx = f.x(d::H2_RAIL_X) + (f.wid(d::H2_RAIL_ICON) - mw) * 0.5;
     let my = f.y(23.0);
     let ink = paint(d::H2_VIOLET);
-    segment(ui, mx + mw * 0.5, my + f.len(4.0), mx + mw * 0.5, my + f.len(38.0), f.len(3.0), ink);
-    for i in 0..4 {
-        let y = my + f.len(6.0) + i as f32 * f.len(7.0);
-        let half = mw * (0.5 - i as f32 * 0.1);
-        segment(ui, mx + mw * 0.5 - half, y, mx + mw * 0.5 + half, y + f.len(4.0), f.len(2.4), ink);
-    }
+    feather(ui, f, mx + mw * 0.5, my + f.len(21.0), mw * 0.62, ink);
 
     // Home draws the board's six; every other page keeps the app's full rail so no destination
     // loses its way in.
