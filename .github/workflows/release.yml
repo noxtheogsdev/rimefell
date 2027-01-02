@@ -20,6 +20,10 @@ on:
       asset_name:
         description: Asset file name
         required: true
+      release_id:
+        description: 'Optional: upload the asset to this existing release id instead of creating one'
+        required: false
+        type: string
 permissions:
   contents: write
   actions: read
@@ -54,6 +58,7 @@ jobs:
           IN_RUN_ID: ${{ inputs.run_id }}
           IN_TAG: ${{ inputs.tag }}
           IN_ASSET: ${{ inputs.asset_name }}
+          IN_RELEASE_ID: ${{ inputs.release_id }}
       - name: Download the APK from the build run and check it
         id: build
         env:
@@ -136,6 +141,23 @@ jobs:
             echo "Built from commit $sha."
             echo "arm64-v8a, signed with Rimefell's release key."
           } > notes.md
+          # With a release id, this only uploads the asset to a release that already exists: a
+          # different endpoint from creating one, with the status and body logged so a refusal is a
+          # fact rather than a guess.
+          if [ -n "${{ inputs.release_id }}" ]; then
+            echo "uploading $asset to existing release ${{ inputs.release_id }}"
+            code=$(curl -sS -o upload-response.json -w '%{http_code}' \
+              -X POST \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @"$asset" \
+              "https://uploads.github.com/repos/${{ github.repository }}/releases/${{ inputs.release_id }}/assets?name=$asset")
+            echo "asset upload HTTP $code"
+            head -c 1200 upload-response.json; echo
+            test "$code" = "201"
+            exit 0
+          fi
           gh release create "${{ steps.req.outputs.tag }}" "$asset" \
             --repo "${{ github.repository }}" \
             --target "$sha" \
