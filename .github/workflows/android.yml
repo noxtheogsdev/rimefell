@@ -130,3 +130,60 @@ jobs:
           path: target/android/rimefell-*.apk
           if-no-files-found: error
           retention-days: 90
+
+  # The download page: on a green build, the APK is copied onto the gh-pages branch, which holds
+  # nothing but the builds and publishes them at https://noxtheogsdev.github.io/rimefell/. This job
+  # is the only thing in the repository with write access, and it writes exactly one file.
+  publish:
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rimefell-${{ inputs.version || 'dev' }}-apk-arm64-v8a
+          path: apk
+      - name: Publish the APK to GitHub Pages
+        env:
+          VERSION: ${{ inputs.version }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            echo "No version on this run: nothing to publish."
+            exit 0
+          fi
+          APK=$(ls apk/rimefell-*.apk | head -1)
+          NAME=$(basename "$APK")
+          SIZE=$(stat -c %s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+
+          # gh-pages holds the downloads and nothing else: no source, no config, no repository
+          # files. The first publish creates it as an orphan branch so nothing is inherited from
+          # main; later publishes add to it.
+          if git clone --depth 1 --branch gh-pages "https://x-access-token:$TOKEN@github.com/$REPO.git" site 2>/dev/null; then
+            cd site
+          else
+            mkdir site && cd site
+            git init -q -b gh-pages
+            git remote add origin "https://x-access-token:$TOKEN@github.com/$REPO.git"
+          fi
+          mkdir -p "$VERSION"
+          cp "$APK" "$VERSION/$NAME"
+          # Pages runs Jekyll by default; .nojekyll keeps the published tree exactly what we put
+          # here, and it is empty on purpose.
+          : > .nojekyll
+          git config user.name "rimefell-bot"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -q -m "Publish $NAME ($SIZE bytes, sha256 $SHA)"
+          git push -q origin gh-pages
+          {
+            echo "### Published: https://noxtheogsdev.github.io/rimefell/$VERSION/$NAME"
+            echo
+            echo "| file | size (bytes) | sha256 |"
+            echo "| --- | --- | --- |"
+            echo "| $NAME | $SIZE | $SHA |"
+          } >> "$GITHUB_STEP_SUMMARY"
