@@ -10,12 +10,6 @@ name: frames-render
 # pages, so a frame set can never be read as a picture of an app that draws something else.
 on:
   workflow_dispatch:
-  # Temporary: a push to .frames-trigger starts one render, because GitHub offers no Run workflow
-  # button for a workflow file that is not on the default branch. Scoped to that one path so no
-  # other workflow on this branch fires. Reverted as soon as the frames are in hand.
-  push:
-    branches: [rimefell-port]
-    paths: ['frames-trigger.txt']
 permissions:
   contents: write
 concurrency:
@@ -60,10 +54,8 @@ jobs:
           name: rimefell-frames
           path: frames/*
           if-no-files-found: warn
-      # Held off while the hero art's licensing question is open: a frame contains that art, so a
-      # pre-release would publish it. The artifact above still carries the frames.
       - name: Publish the frames as a pre-release
-        if: false
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
