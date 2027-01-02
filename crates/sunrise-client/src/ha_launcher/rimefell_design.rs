@@ -18,30 +18,30 @@ pub const DESIGN_W: f32 = 2400.;
 pub const DESIGN_H: f32 = 1080.;
 
 /// Chrome.
-pub const RAIL_W: f32 = 86.;
+pub const RAIL_W: f32 = 187.;
 pub const TOP_H: f32 = 88.;
-pub const LEFT: f32 = 115.;
-pub const RIGHT: f32 = 2371.;
+pub const LEFT: f32 = 210.;
+pub const RIGHT: f32 = 2360.;
 
 /// The hero banner and the right-hand panel share one vertical band.
-pub const HERO_X: f32 = 115.;
-pub const HERO_Y: f32 = 88.;
-pub const HERO_W: f32 = 1672.;
-pub const HERO_H: f32 = 481.;
-pub const HERO_R: f32 = 29.;
-pub const PANEL_X: f32 = 1816.;
-pub const PANEL_Y: f32 = 88.;
+pub const HERO_X: f32 = 210.;
+pub const HERO_Y: f32 = 110.;
+pub const HERO_W: f32 = 1575.;
+pub const HERO_H: f32 = 560.;
+pub const HERO_R: f32 = 40.;
+pub const PANEL_X: f32 = 1805.;
+pub const PANEL_Y: f32 = 110.;
 pub const PANEL_W: f32 = 555.;
-pub const PANEL_H: f32 = 481.;
-pub const PANEL_R: f32 = 18.;
+pub const PANEL_H: f32 = 560.;
+pub const PANEL_R: f32 = 24.;
 
 /// News.
-pub const NEWS_BASELINE: f32 = 612.;
-pub const CARD_Y: f32 = 627.;
-pub const CARD_H: f32 = 148.;
-pub const CARD_W: f32 = 739.;
+pub const NEWS_BASELINE: f32 = 760.;
+pub const CARD_Y: f32 = 790.;
+pub const CARD_H: f32 = 190.;
+pub const CARD_W: f32 = 700.;
 pub const CARD_GAP: f32 = 20.;
-pub const CARD_R: f32 = 16.;
+pub const CARD_R: f32 = 22.;
 pub const CARD_ROW_GAP: f32 = 20.;
 
 /// Colours: the one accent, and the glass over the player's own background.
@@ -72,13 +72,13 @@ pub const HERO_GLOW_Y: f32 = 0.46;
 pub const HERO_GLOW_R: f32 = 760.;
 
 /// Type, in design pixels.
-pub const T_TITLE: f32 = 70.;
-pub const T_NAV: f32 = 22.;
-pub const T_HEAD: f32 = 18.5;
+pub const T_TITLE: f32 = 46.5;
+pub const T_NAV: f32 = 18.1;
+pub const T_HEAD: f32 = 23.3;
 pub const T_BODY: f32 = 20.;
-pub const T_SMALL: f32 = 18.;
-pub const T_TINY: f32 = 15.;
-pub const T_PILL: f32 = 24.;
+pub const T_SMALL: f32 = 16.8;
+pub const T_TINY: f32 = 14.2;
+pub const T_PILL: f32 = 22.;
 
 /// The servers the panel lists. Counts here are the last-known values; the live ones come from
 /// `api.mcsrvstat.us` (see `servers` in the launcher).
