@@ -9,7 +9,7 @@ mod gesture;
 #[path = "login.rs"]
 mod login;
 #[path = "launcher_pages.rs"]
-mod pages;
+pub(crate) mod pages;
 #[path = "wardrobe.rs"]
 mod wardrobe;
 use crate::ha_launcher::client::{

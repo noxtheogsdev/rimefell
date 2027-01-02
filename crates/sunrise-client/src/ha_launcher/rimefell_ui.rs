@@ -457,6 +457,14 @@ pub enum Act {
     SignOut,
     /// Open a Help topic by index; 0 returns to the list.
     HelpTopic(usize),
+    /// The PROFILE button on the home page's card.
+    ProfileOpen,
+    /// The card's own Play pill.
+    PanelPlay,
+    /// The card's banner strip.
+    Banner,
+    /// One of the card's social tiles, by index.
+    Social(usize),
 }
 
 /// One drawn control: where it is, in the client's dp, and what it does.
@@ -676,11 +684,11 @@ fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let has_news = !news_items().is_empty();
     if has_news {
         hero(ui, f, view, hits);
-        servers_panel(ui, f, view, hits);
+        profile_card(ui, f, view, hits);
         news(ui, f, view, hits);
     } else {
         hero_tall(ui, f, view, hits);
-        servers_panel(ui, f, view, hits);
+        profile_card(ui, f, view, hits);
     }
 }
 
@@ -770,6 +778,205 @@ fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero
     ui.rounded(cx - rad, cy - rad, rad * 2.0, rad * 2.0, rad, rgb(0xF7F9FC));
     chevron_right(ui, f, cx - f.len(4.0), cy - f.len(8.0), rgb(0x0B0F16));
     hit(hits, [cx - rad, cy - rad, rad * 2.0, rad * 2.0], Act::HeroNext);
+}
+
+// ---- The home page's profile card -------------------------------------------
+//
+// The right-hand panel on home is the player: their own head, their name, the instance that is
+// loaded, the banner, and the way into the profile. The servers the panel used to list live on the
+// Servers page, which the rail still opens.
+
+/// The banner's art and its one line of text. They are kept apart from the layout on purpose: the
+/// art is still being reworked, and swapping either one is an edit here and nothing else.
+const BANNER_PICTURE: &'static str = "card";
+const BANNER_LINE: &str = "Where you left off";
+
+fn profile_card(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
+    use crate::ha_launcher::client::ui_theme::{active_theme, color};
+    use crate::ha_launcher::skin_head::AvatarHead as _;
+    let theme = active_theme();
+
+    let r = f.rect(d::PANEL_X, d::PANEL_Y, d::PANEL_W, d::PANEL_H);
+    glass(ui, r, f.len(d::PANEL_R), d::PANEL_TINT);
+    ui.border(r[0], r[1], r[2], r[3], f.len(d::PANEL_R), paint_a(d::TEXT, d::HAIRLINE));
+
+    let pad = 26.0;
+    let x0 = f.x(d::PANEL_X + pad);
+    let w = f.wid(d::PANEL_W - pad * 2.0);
+    let top = f.y(d::PANEL_Y + pad);
+    let bottom = f.y(d::PANEL_Y + d::PANEL_H - pad);
+
+    // Who is playing. With no name there is no skin lookup and the drawn Steve head is what shows,
+    // which is the head the game itself gives them: never a placeholder tile.
+    let player = view.account.trim();
+    let player = if player.is_empty() { "Player" } else { player };
+
+    // The head, in a double inset frame: the plate, a hairline of the theme's accent, then the skin.
+    let head = f.wid(126.0);
+    let plate = color::with_alpha(theme.surface_bright, 0.85);
+    ui.rounded(x0, top, head, head, f.len(30.0), plate);
+    ui.border(x0, top, head, head, f.len(30.0), color::with_alpha(theme.border, 0.9));
+    let in1 = f.len(5.0);
+    ui.rounded(x0 + in1, top + in1, head - in1 * 2.0, head - in1 * 2.0, f.len(25.0),
+        color::with_alpha(theme.accent, 0.16));
+    ui.border(x0 + in1, top + in1, head - in1 * 2.0, head - in1 * 2.0, f.len(25.0),
+        color::with_alpha(theme.accent, 0.55));
+    let in2 = f.len(9.0);
+    ui.avatar_head_2d(x0 + in2, top + in2, head - in2 * 2.0, player);
+
+    // The name, with the accent badge beside it.
+    let name_size = f.len(30.0);
+    let name_base = top + head + f.len(40.0);
+    let nw = text(ui, f, Face::SemiBold, name_size, x0, name_base, theme.text_primary, player);
+    let br = f.len(8.5);
+    let bx = x0 + nw + f.wid(10.0) + br;
+    let by = name_base - name_size * 0.34;
+    ui.rounded(bx - br, by - br, br * 2.0, br * 2.0, br, color::with_alpha(theme.accent, 0.22));
+    let tick = theme.accent;
+    segment(ui, bx - br * 0.45, by, bx - br * 0.1, by + br * 0.38, f.len(1.6), tick);
+    segment(ui, bx - br * 0.1, by + br * 0.38, bx + br * 0.5, by - br * 0.42, f.len(1.6), tick);
+
+    // What the loaded instance is, and what the launcher really has for it. The loader and version
+    // line the design asks for has no source in the launcher yet, so the instance's own note takes
+    // its place rather than a made-up version.
+    let (inst_name, inst_note, mod_count) = {
+        let (instances, mods) = lists();
+        match instances.first() {
+            Some(row) => (row.name.clone(), row.note.clone(), mods.len()),
+            None => ("No instance".to_string(), "Nothing installed yet".to_string(), mods.len()),
+        }
+    };
+    let meta_base = name_base + f.len(26.0);
+    text(ui, f, Face::Regular, f.len(16.0), x0, meta_base, paint_a(d::TEXT, d::TEXT_DIM), &inst_note);
+
+    // The two social tiles, glyph only.
+    let tile = f.wid(38.0);
+    let ty = meta_base + f.len(14.0);
+    for i in 0..2 {
+        let tx = x0 + i as f32 * (tile + f.wid(10.0));
+        ui.rounded(tx, ty, tile, tile, f.len(12.0), paint_a(d::TEXT, d::TILE_FILL));
+        ui.border(tx, ty, tile, tile, f.len(12.0), paint_a(d::TEXT, d::TILE_LINE));
+        let cx = tx + tile * 0.5;
+        let cy = ty + tile * 0.5;
+        if i == 0 {
+            youtube_glyph(ui, f, cx, cy, f.len(9.0), paint(d::TEXT));
+        } else {
+            instagram_glyph(ui, f, cx, cy, f.len(9.0), paint(d::TEXT));
+        }
+        hit(hits, [tx, ty, tile, tile], Act::Social(i));
+    }
+
+    // The bottom block is anchored to the panel's floor and the banner takes the height that is
+    // left between it and the tiles, so a shorter panel draws a shorter banner instead of letting
+    // the PROFILE row fall off the plate.
+    let btn_h = f.len(44.0);
+    let btn_y = bottom - btn_h;
+    let status_base = btn_y - f.len(14.0);
+    let play_h = f.len(58.0);
+    let play_y = status_base - f.len(24.0) - play_h;
+    let rule_y = play_y - f.len(16.0);
+    let banner_top = ty + tile + f.len(16.0);
+    let banner_h = (rule_y - f.len(14.0) - banner_top).max(f.len(40.0));
+
+    // The banner: the shipped card picture cropped to the strip, with a scrim baked from its left
+    // edge so the line of type reads, and the theme's accent down its left edge.
+    let banner = [x0, banner_top, w, banner_h];
+    let _ = crate::ha_launcher::launcher::pages::paint_card(
+        ui, BANNER_PICTURE, banner[0], banner[1], banner[2], banner[3],
+        0.5, 0.42, f.len(10.0), 0.88, 0.06,
+    );
+    ui.fill(banner[0], banner[1] + f.len(6.0), f.len(3.0), (banner[3] - f.len(12.0)).max(1.0), theme.accent);
+    let line_size = f.len(19.0);
+    let line = ui.fit_text(Face::SemiBold, line_size, BANNER_LINE, w - f.wid(30.0));
+    text(ui, f, Face::SemiBold, line_size, banner[0] + f.wid(16.0),
+        banner[1] + banner[3] - f.len(16.0), paint(d::TEXT), &line);
+    hit(hits, banner, Act::Banner);
+
+    // The hairline between the banner and the loaded instance.
+    ui.fill(x0, rule_y, w, f.rule(), paint_a(d::TEXT, 0.10));
+
+    // The loaded instance: its own picture as the thumbnail, its name, what state it is in, and the
+    // Play pill.
+    let thumb = play_h;
+    let _ = crate::ha_launcher::launcher::pages::paint_card(
+        ui, BANNER_PICTURE, x0, play_y, thumb, thumb, 0.32, 0.32, f.len(10.0), 0.35, 0.35,
+    );
+    let pill_w = f.wid(92.0);
+    let pill_h = f.len(34.0);
+    let pill_x = x0 + w - pill_w;
+    let pill_y = play_y + (play_h - pill_h) * 0.5;
+    let name_x = x0 + thumb + f.wid(12.0);
+    let name_avail = (pill_x - name_x - f.wid(10.0)).max(f.wid(40.0));
+    let inst_fit = ui.fit_text(Face::Medium, f.len(18.0), &inst_name, name_avail);
+    text(ui, f, Face::Medium, f.len(18.0), name_x, play_y + f.len(24.0), theme.text_primary, &inst_fit);
+    let (tag, tag_ink) = match launch_view() {
+        LaunchView::Ready => ("LOADED", theme.accent),
+        LaunchView::SetupRequired => ("SETUP", paint_a(d::TEXT, d::TEXT_FAINT)),
+        LaunchView::Starting { .. } => ("STARTING", theme.accent),
+    };
+    text(ui, f, Face::Medium, f.len(11.0), name_x, play_y + f.len(42.0), tag_ink, tag);
+
+    ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, color::with_alpha(theme.accent, 0.16));
+    ui.border(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, theme.accent);
+    play_glyph(ui, pill_x + f.wid(14.0), pill_y + pill_h * 0.5, f.len(7.0), theme.accent);
+    text(ui, f, Face::Medium, f.len(13.0), pill_x + f.wid(26.0), pill_y + pill_h * 0.5 + f.len(5.0),
+        theme.accent, "PLAY");
+    hit(hits, [pill_x, pill_y, pill_w, pill_h], Act::PanelPlay);
+
+    // The state row: what the launcher knows, and the count it really has.
+    let status = match launch_view() {
+        LaunchView::Ready => "Ready to launch",
+        LaunchView::SetupRequired => "Setup needed",
+        LaunchView::Starting { .. } => "Starting…",
+    };
+    let dot = f.len(3.5);
+    ui.rounded(x0, status_base - dot * 1.6, dot * 2.0, dot * 2.0, dot, theme.accent);
+    text(ui, f, Face::Regular, f.len(14.0), x0 + dot * 2.0 + f.wid(8.0), status_base,
+        paint_a(d::TEXT, d::TEXT_DIM), status);
+    let count = format!("{} MODS", mod_count);
+    let cw = ui.measure(Face::Medium, f.len(11.0), &count);
+    text(ui, f, Face::Medium, f.len(11.0), x0 + w - cw, status_base,
+        paint_a(d::TEXT, d::TEXT_FAINT), &count);
+
+    // The way into the profile.
+    ui.rounded(x0, btn_y, w, btn_h, f.len(12.0), color::with_alpha(theme.accent, 0.22));
+    ui.border(x0, btn_y, w, btn_h, f.len(12.0), theme.accent);
+    let label = "PROFILE";
+    let lw = ui.measure(Face::SemiBold, f.len(14.0), label);
+    text(ui, f, Face::SemiBold, f.len(14.0), x0 + (w - lw) * 0.5, btn_y + btn_h * 0.5 + f.len(5.0),
+        theme.accent, label);
+    chevron_right(ui, f, x0 + w - f.wid(20.0), btn_y + btn_h * 0.5 - f.len(8.0), theme.accent);
+    hit(hits, [x0, btn_y, w, btn_h], Act::ProfileOpen);
+}
+
+/// The YouTube mark: a rounded plate with a play triangle in it, glyph only, no lettering.
+fn youtube_glyph(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
+    let w = s * 1.5;
+    let h = s;
+    ui.border(cx - w * 0.5, cy - h * 0.5, w, h, h * 0.34, color);
+    play_glyph(ui, cx - s * 0.26, cy, s * 0.34, color);
+    let _ = f;
+}
+
+/// The Instagram mark: the rounded square, the lens and the flash, glyph only.
+fn instagram_glyph(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
+    let side = s * 1.6;
+    let x = cx - side * 0.5;
+    let y = cy - side * 0.5;
+    ui.border(x, y, side, side, s * 0.44, color);
+    // The lens is a ring: a plate of the tile's own colour would need the tile under it, so the
+    // lens is drawn as four short segments of a circle instead.
+    let lens = s * 0.42;
+    let steps = 12;
+    let mut prev = (cx + lens, cy);
+    for i in 1..=steps {
+        let a = (i as f32 / steps as f32) * std::f32::consts::TAU;
+        let next = (cx + lens * a.cos(), cy + lens * a.sin());
+        segment(ui, prev.0, prev.1, next.0, next.1, f.len(1.4), color);
+        prev = next;
+    }
+    let dot = s * 0.09;
+    ui.rounded(x + side - s * 0.42, y + s * 0.24, dot * 2.0, dot * 2.0, dot, color);
 }
 
 fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {

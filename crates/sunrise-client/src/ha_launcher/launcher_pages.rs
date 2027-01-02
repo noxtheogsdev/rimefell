@@ -162,7 +162,7 @@ fn paint_contained(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
 /// stay readable, and rounded to the card's own corner radius. It fills the card edge to edge with no
 /// gap and no letterbox, and its corners are the card's corners. The baked copy is cached under a
 /// name that carries the size, so a resized window builds it again and nothing else does.
-fn paint_card(
+pub(crate) fn paint_card(
     ui: &mut Ui,
     key: &'static str,
     x: f32,
@@ -6850,6 +6850,26 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.refresh_wardrobe_account();
                     }
                     Act::SettingsCard(_) => self.open_page(Page::Settings),
+                    // The card's PROFILE button opens the page the rail's Profile item opens, so
+                    // both ways in land in the same place.
+                    Act::ProfileOpen => {
+                        crate::ha_launcher::rimefell_ui::set_active(8);
+                        if let Some(page) = RIMEFELL_RAIL_PAGES.get(8).copied().flatten() {
+                            self.open_page(page);
+                        }
+                    }
+                    // The card's own Play pill is the launcher's Play, the same as the banner's.
+                    Act::PanelPlay => self.action(events)?,
+                    // The banner is where you left off: it opens the page that continues the game.
+                    Act::Banner => self.open_page(Page::Play),
+                    // The social tiles have no destination in the launcher yet: say so rather than
+                    // opening something that is not them.
+                    Act::Social(index) => {
+                        self.catalog.status = match index {
+                            0 => "YouTube: this tile has no link in the launcher yet.".to_string(),
+                            _ => "Instagram: this tile has no link in the launcher yet.".to_string(),
+                        };
+                    }
                     Act::PageAction => {
                         let active = crate::ha_launcher::rimefell_ui::active();
                         if active == 7 {
