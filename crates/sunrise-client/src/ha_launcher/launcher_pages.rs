@@ -6862,12 +6862,17 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     Act::PanelPlay => self.action(events)?,
                     // The banner is where you left off: it opens the page that continues the game.
                     Act::Banner => self.open_page(Page::Play),
-                    // The social tiles have no destination in the launcher yet: say so rather than
-                    // opening something that is not them.
+                    // The two social tiles are his own accounts, named by him: the tile opens it in
+                    // the browser. A device with nothing to open it says so instead of doing nothing.
                     Act::Social(index) => {
-                        self.catalog.status = match index {
-                            0 => "YouTube: this tile has no link in the launcher yet.".to_string(),
-                            _ => "Instagram: this tile has no link in the launcher yet.".to_string(),
+                        let url = match index {
+                            0 => "https://youtube.com/@NOX_YT99",
+                            _ => "https://instagram.com/nox_yt69",
+                        };
+                        self.catalog.status = if crate::ha_launcher::platform::open_url(url) {
+                            "Opening in your browser…".to_string()
+                        } else {
+                            "This device has no browser to open that link in.".to_string()
                         };
                     }
                     Act::PageAction => {
