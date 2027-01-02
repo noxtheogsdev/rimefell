@@ -180,7 +180,12 @@ struct Cached {
 struct Cache {
     fonts: Fonts,
     entries: HashMap<Key, Cached>,
-    images: HashMap<String, Rect>,
+    /// Project icons, keyed by name. `None` records a picture the atlas would not take, so a
+    /// failure is paid for once instead of every frame.
+    images: HashMap<String, Option<Rect>>,
+    /// Pictures drawn as they are, with no corner mask: the launcher's background and its blurred
+    /// copy. Same negative caching as `images`.
+    pictures: HashMap<String, Option<Rect>>,
     generation: u64,
     pending: Vec<crate::font::Patch>,
     glyph_scratch: Vec<(f32, f32, Rect)>,
@@ -205,6 +210,7 @@ fn with_cache<R>(atlas: &HudAtlas, f: impl FnOnce(&mut Cache) -> R) -> R {
             fonts: Fonts::load(),
             entries: HashMap::with_capacity(512),
             images: HashMap::with_capacity(64),
+            pictures: HashMap::with_capacity(4),
             generation: crate::ui_theme::ui_generation(atlas),
             pending: Vec::with_capacity(64),
             glyph_scratch: Vec::with_capacity(128),
@@ -215,6 +221,7 @@ fn with_cache<R>(atlas: &HudAtlas, f: impl FnOnce(&mut Cache) -> R) -> R {
             cache.atlas = id;
             cache.entries.clear();
             cache.images.clear();
+            cache.pictures.clear();
             cache.generation = generation;
             cache.pending.clear();
         }
@@ -710,9 +717,28 @@ impl Cache {
         rect
     }
     fn image(&mut self, atlas: &HudAtlas, key: &str, w: u32, h: u32, rgba: &[u8]) -> Option<Rect> {
-        if let Some(&rect) = self.images.get(key) {
-            return Some(rect);
+        if let Some(cached) = self.images.get(key) {
+            return *cached;
         }
+        let rect = self.upload_masked(atlas, w, h, rgba);
+        self.images.insert(key.to_owned(), rect);
+        rect
+    }
+    /// A picture drawn as it is: no corner mask. A background is a photograph, and the icon mask
+    /// (22% of the short side) would round its corners into a card. A failure is remembered.
+    fn picture(&mut self, atlas: &HudAtlas, key: &str, w: u32, h: u32, rgba: &[u8]) -> Option<Rect> {
+        if let Some(cached) = self.pictures.get(key) {
+            return *cached;
+        }
+        let rect = if w == 0 || h == 0 || rgba.len() != (w * h * 4) as usize {
+            None
+        } else {
+            self.upload_rgba(atlas, w, h, rgba.to_vec())
+        };
+        self.pictures.insert(key.to_owned(), rect);
+        rect
+    }
+    fn upload_masked(&mut self, atlas: &HudAtlas, w: u32, h: u32, rgba: &[u8]) -> Option<Rect> {
         if w == 0 || h == 0 || rgba.len() != (w * h * 4) as usize {
             return None;
         }
@@ -746,9 +772,7 @@ impl Cache {
                 }
             }
         }
-        let rect = self.upload_rgba(atlas, w, h, masked)?;
-        self.images.insert(key.to_owned(), rect);
-        Some(rect)
+        self.upload_rgba(atlas, w, h, masked)
     }
 }
 
@@ -1150,6 +1174,34 @@ impl<'a> Ui<'a> {
     ) -> bool {
         let atlas = self.atlas;
         let Some(rect) = with_cache(atlas, |c| c.image(atlas, key, w, h, rgba)) else {
+            return false;
+        };
+        let (x0, y0, x1, y1) = (
+            self.px_x(x),
+            self.px_y(y),
+            self.px_x(x + dw),
+            self.px_y(y + dh),
+        );
+        self.emit_clipped_uv(x0, y0, x1, y1, rect.u0, rect.v0, rect.u1, rect.v1, u32::MAX);
+        true
+    }
+
+    /// Draw a cached RGBA picture as it is, with no corner mask: the launcher's background and its
+    /// blurred copy. False when the atlas would not take it, which the cache remembers.
+    #[allow(clippy::too_many_arguments)]
+    pub fn picture(
+        &mut self,
+        key: &str,
+        w: u32,
+        h: u32,
+        rgba: &[u8],
+        x: f32,
+        y: f32,
+        dw: f32,
+        dh: f32,
+    ) -> bool {
+        let atlas = self.atlas;
+        let Some(rect) = with_cache(atlas, |c| c.picture(atlas, key, w, h, rgba)) else {
             return false;
         };
         let (x0, y0, x1, y1) = (
