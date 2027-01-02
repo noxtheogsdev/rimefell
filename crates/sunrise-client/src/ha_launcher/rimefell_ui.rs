@@ -573,11 +573,25 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     }
     // The update modal is the topmost thing on the screen when there is an update to announce.
     if update_modal(ui, &f, &mut hits) {
+        // The modal is the topmost thing on the screen, but its own buttons still need their press
+        // wash, and a status line already on screen should not vanish behind it.
+        pressed_wash(ui, &f, view, &hits);
+        if let Some(status) = view.status {
+            toast(ui, &f, status);
+        }
         return hits;
     }
 
-    // The held control's pressed state, drawn last so nothing covers it: a wash and an outline on
-    // the control's own rectangle, so the press is visible on the frame the finger lands.
+    pressed_wash(ui, &f, view, &hits);
+    if let Some(status) = view.status {
+        toast(ui, &f, status);
+    }
+    hits
+}
+
+/// The held control's pressed state: a wash on the control's own rectangle, drawn last so nothing
+/// covers it, on the frame the finger lands.
+fn pressed_wash(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &[Hit]) {
     if let Some(act) = pressed_control()
         && let Some(h) = hits.iter().find(|h| h.act == act)
     {
@@ -599,10 +613,6 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
         };
         ui.rounded(r[0], r[1], r[2], r[3], radius, wash);
     }
-    if let Some(status) = view.status {
-        toast(ui, &f, status);
-    }
-    hits
 }
 
 /// The launcher's last message, as a pill at the foot of the screen.
@@ -717,7 +727,9 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         }
         let ink = if on { paint(d::TEXT) } else { paint_a(d::TEXT, 0.55) };
         glyph(ui, f, item.glyph, rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5, f.len(26.0), ink);
-        hit_capped(hits, rect, Act::Rail(*index), f.wid(d::RAIL_W), f.len(d::H2_RAIL_STEP));
+        // The tap region is the item itself, widened to the rail but not grown down the pitch: with
+        // the full pitch, neighbours met and a tap could land on the page next door.
+        hit_capped(hits, rect, Act::Rail(*index), f.wid(d::RAIL_W), f.len(d::H2_RAIL_H));
     }
 
     // The account tile at the foot of the rail, with the player's own head.
@@ -951,6 +963,7 @@ fn open_chip() -> Option<usize> {
 thread_local! {
     /// How far the open chip's list is scrolled.
     static CHIP_SCROLL: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    static CHIP_MAX_SCROLL: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
     /// The shell's own clock: the frame time it last drew at, so motion can be time-based rather
     /// than per-frame, which keeps the same speed whatever the frame rate.
     static LAST_DRAW: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
@@ -1031,7 +1044,16 @@ fn update_ready() -> Option<String> {
 
 /// Scrolls the open chip's list.
 pub fn scroll_chip(dy: f32) {
-    CHIP_SCROLL.with(|c| c.set((c.get() + dy).max(0.0)));
+    // Clamped at both ends, and the far end is whatever the list actually overflows by: scrolling
+    // past it used to accumulate, so a list that was dragged too far then felt stuck on the way back.
+    let max = CHIP_MAX_SCROLL.with(|m| m.get());
+    CHIP_SCROLL.with(|c| c.set((c.get() + dy).clamp(0.0, max)));
+}
+
+/// Records how far the open chip's list can scroll this frame. The popup knows its own height; the
+/// tap handler only knows the drag.
+fn set_chip_max_scroll(dp: f32) {
+    CHIP_MAX_SCROLL.with(|m| m.set(dp.max(0.0)));
 }
 
 fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mut Vec<Hit>) {
@@ -1133,6 +1155,8 @@ fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
     ui.border(left, top, width, list_h, f.len(10.0), paint_a(d::TEXT, 0.12));
 
     // The scroll offset is the popup's own, so a long profile list can be walked.
+    // What the list can scroll by, in design units, so the tap handler can clamp its drag.
+    set_chip_max_scroll((want_h - list_h).max(0.0) / f.s);
     let offset = chip_scroll().min((want_h - list_h).max(0.0));
     ui.set_clip(Some([left, top, width, list_h]));
     for (i, item) in items.iter().enumerate() {
