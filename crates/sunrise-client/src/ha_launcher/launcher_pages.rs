@@ -2720,49 +2720,55 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.draw_notice(ui, w, h);
         }
         if self.exit_confirmation {
+            // Same palette as the setup question: the shell's panel, flat fills, no outlines.
+            use crate::ha_launcher::rimefell_design as shell;
+            let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 150);
             self.targets.clear();
             self.list_targets.clear();
             self.list_view = None;
             let modal_t = self.anim.modal_anim.clamp(0.2, 1.0);
-            ui.rounded(
+            ui.fill(
                 0.0,
                 0.0,
                 w,
                 h,
-                0.0,
-                crate::ha_launcher::client::hud::rgba(0, 0, 0, (180.0 * modal_t) as u8),
+                crate::ha_launcher::client::hud::rgba(0, 0, 0, (190.0 * modal_t) as u8),
             );
             let scale_in = 0.94 + 0.06 * modal_t;
-            let width = (w - 32.0).min(360.0) * scale_in;
+            let width = (w - 32.0).min(380.0) * scale_in;
+            let height = 172.0;
             let x = (w - width) * 0.5;
-            let y = (h - 160.0) * 0.5 + (1.0 - modal_t) * 8.0;
-            ui.rounded(x, y, width, 160.0, 20.0, my3_surface());
-            ui.border(x, y, width, 160.0, 20.0, my3_border());
+            let y = (h - height) * 0.5 + (1.0 - modal_t) * 8.0;
+            ui.rounded(x, y, width, height, 18.0, shell::H2_PANEL);
             ui.text(
                 Face::SemiBold,
-                20.0,
+                19.0,
                 x + 22.0,
-                y + 24.0,
-                my3_text(),
+                y + 34.0,
+                shell::TEXT,
                 "Exit Rimefell?",
             );
             let bw = (width - 52.0) * 0.5;
-            button(
-                ui,
-                &mut self.targets,
-                [x + 20.0, y + 94.0, bw, 42.0],
-                "Cancel",
-                Action::Dismiss,
-                false,
-            );
-            button(
-                ui,
-                &mut self.targets,
-                [x + 32.0 + bw, y + 94.0, bw, 42.0],
-                "Exit",
-                Action::ConfirmExit,
-                true,
-            );
+            for (index, (label, action, primary)) in [
+                ("Cancel", Action::Dismiss, false),
+                ("Exit", Action::ConfirmExit, true),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let bx = x + 20.0 + index as f32 * (bw + 12.0);
+                let by = y + 96.0;
+                let bh = 44.0;
+                let (face, ink) = if primary {
+                    (shell::H2_VIOLET, shell::TEXT)
+                } else {
+                    (shell::H2_FIELD, dim)
+                };
+                ui.rounded(bx, by, bw, bh, 12.0, face);
+                let tw = ui.measure(Face::SemiBold, 15.0, label);
+                ui.text(Face::SemiBold, 15.0, bx + (bw - tw) * 0.5, by + bh * 0.5 + 5.0, ink, label);
+                self.targets.push(([bx, by, bw, bh], action));
+            }
         }
     }
 
