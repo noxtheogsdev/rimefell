@@ -1291,61 +1291,6 @@ impl Launcher {
 /// The camera cutout's inset, in dp, for the shell to lay out inside. An associated function
 /// because it needs no launcher state. Zero off Android, and zero
 /// on a device that reports none, which is exactly how the design was drawn.
-/// One frame's layout, worked out once from the surface and read by the pages.
-///
-/// The pages each invented their own minimum sizes, and those minimums disagreed with each other and
-/// with the content box: a short surface got a card taller than the room it had and a tall one got a
-/// card capped at 280 dp with the button pinned to the bottom of the screen, which left a hole
-/// between them. Sizes are decided here and nowhere else, from the content box outwards, so a narrow
-/// surface narrows the boxes and a tall one gives the content the room it has.
-#[derive(Clone, Copy)]
-struct Layout {
-    /// The surface.
-    w: f32,
-    h: f32,
-    /// The rail down the left and the divider that ends it.
-    rail: f32,
-    /// The content box: where a page may draw, and how wide.
-    x: f32,
-    content_w: f32,
-    /// The gap between the content box and the edge, and between stacked things.
-    pad: f32,
-    gap: f32,
-    /// The card's band and the action row under it.
-    card_y: f32,
-    card_h: f32,
-    action_y: f32,
-    action_h: f32,
-}
-
-impl Layout {
-    fn new(w: f32, h: f32, rail: f32) -> Self {
-        let pad = 22.0_f32;
-        let x = rail + pad;
-        let content_w = (w - x - pad).max(160.0);
-        let action_h = 46.0_f32;
-        let gap = 12.0_f32;
-        let card_y = 66.0_f32;
-        // The action row sits at the bottom of the content box, and the card takes everything above
-        // it. A floor keeps both on a surface too short for the design, so nothing is negative.
-        let action_y = (h - pad - action_h).max(card_y + 132.0);
-        let card_h = (action_y - gap - card_y).max(132.0);
-        Self {
-            w,
-            h,
-            rail,
-            x,
-            content_w,
-            pad,
-            gap,
-            card_y,
-            card_h,
-            action_y,
-            action_h,
-        }
-    }
-}
-
 fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::SafeArea {
     #[cfg(target_os = "android")]
     {
@@ -2725,11 +2670,24 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         );
 
         if self.catalog.installed_sub_tab == InstalledSubTab::Library {
-            // Row 1: Search filter input + Sort selector + Quick Import CTA
+            // Row 1: Search filter input + Sort selector + Quick Import CTA.
+            //
+            // The trailing controls take their widths first and the field gets what is left, which
+            // is the rule this file is moving to. The old code floored the field at 100 dp and let
+            // the three of them overflow the content box on a narrow surface, so the import button
+            // was pushed past the edge. When the field would end up too narrow to type in, the
+            // import button drops to its own row and the rows below it move down with it.
             let row1_y = 96.0 + slide_y;
             let sort_w = if compact { 96.0 } else { 114.0 };
             let imp_w = if compact { 78.0 } else { 94.0 };
-            let search_w = (content_w - sort_w - imp_w - 14.0).max(100.0);
+            let gap = 7.0_f32;
+            let two_rows = content_w - sort_w - imp_w - gap * 2.0 < 140.0;
+            let search_w = if two_rows {
+                (content_w - sort_w - gap).max(80.0)
+            } else {
+                (content_w - sort_w - imp_w - gap * 2.0).max(80.0)
+            };
+            let extra = if two_rows { 42.0 } else { 0.0 };
             let search_r = ui.text_field(
                 content_x,
                 row1_y,
@@ -2743,7 +2701,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.targets
                 .push((search_r, Action::Field("installed_search")));
 
-            let sort_r = [content_x + search_w + 7.0, row1_y, sort_w, 34.0];
+            let sort_r = [content_x + search_w + gap, row1_y, sort_w, 34.0];
             button(
                 ui,
                 &mut self.targets,
@@ -2758,7 +2716,11 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 InstalledFilter::Packs => Kind::Packs,
                 InstalledFilter::Shaders => Kind::Shaders,
             };
-            let imp_r = [content_x + search_w + sort_w + 14.0, row1_y, imp_w, 34.0];
+            let imp_r = if two_rows {
+                [content_x, row1_y + 40.0, imp_w.max(94.0), 34.0]
+            } else {
+                [content_x + search_w + sort_w + gap * 2.0, row1_y, imp_w, 34.0]
+            };
             button(
                 ui,
                 &mut self.targets,
@@ -2769,7 +2731,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             );
 
             // Row 2: Category filter pills (All, Mods, Resource Packs, Shaders)
-            let row2_y = 136.0 + slide_y;
+            let row2_y = 136.0 + extra + slide_y;
             let pill_gap = 6.0;
             let pill_w = ((content_w - pill_gap * 3.0) / 4.0).max(64.0);
             for (i, filter) in InstalledFilter::ALL.into_iter().enumerate() {
@@ -2817,7 +2779,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 })
                 .collect();
 
-            let top = 172.0 + slide_y;
+            let top = 172.0 + extra + slide_y;
             let bottom = h - 42.0;
             if filtered.is_empty() {
                 self.list_view = None;
@@ -7959,6 +7921,61 @@ const RIMEFELL_RAIL_PAGES: [Option<crate::ha_launcher::catalog::Page>; 12] = [
 
 
 
+
+/// One frame's layout, worked out once from the surface and read by the pages.
+///
+/// The pages each invented their own minimum sizes, and those minimums disagreed with each other and
+/// with the content box: a short surface got a card taller than the room it had and a tall one got a
+/// card capped at 280 dp with the button pinned to the bottom of the screen, which left a hole
+/// between them. Sizes are decided here and nowhere else, from the content box outwards, so a narrow
+/// surface narrows the boxes and a tall one gives the content the room it has.
+#[derive(Clone, Copy)]
+struct Layout {
+    /// The surface.
+    w: f32,
+    h: f32,
+    /// The rail down the left and the divider that ends it.
+    rail: f32,
+    /// The content box: where a page may draw, and how wide.
+    x: f32,
+    content_w: f32,
+    /// The gap between the content box and the edge, and between stacked things.
+    pad: f32,
+    gap: f32,
+    /// The card's band and the action row under it.
+    card_y: f32,
+    card_h: f32,
+    action_y: f32,
+    action_h: f32,
+}
+
+impl Layout {
+    fn new(w: f32, h: f32, rail: f32) -> Self {
+        let pad = 22.0_f32;
+        let x = rail + pad;
+        let content_w = (w - x - pad).max(160.0);
+        let action_h = 46.0_f32;
+        let gap = 12.0_f32;
+        let card_y = 66.0_f32;
+        // The action row sits at the bottom of the content box, and the card takes everything above
+        // it. A floor keeps both on a surface too short for the design, so nothing is negative.
+        let action_y = (h - pad - action_h).max(card_y + 132.0);
+        let card_h = (action_y - gap - card_y).max(132.0);
+        Self {
+            w,
+            h,
+            rail,
+            x,
+            content_w,
+            pad,
+            gap,
+            card_y,
+            card_h,
+            action_y,
+            action_h,
+        }
+    }
+}
 
 /// The vertical centre of the progress view's column.
 ///
