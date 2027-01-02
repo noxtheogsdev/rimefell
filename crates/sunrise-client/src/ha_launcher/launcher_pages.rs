@@ -6293,6 +6293,22 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         }
     }
 
+    /// Moves the shell to a rail page and keeps the old layer's page in step. The shell's pages that
+    /// have an old-layer twin open it; the rest put the old layer on Home, so a fallback draw or a
+    /// dialog never shows a page the player is not on. The rail avatar and Servers>All used to move
+    /// the shell only, leaving the old layer pointing at whatever page it was left on.
+    fn shell_page(&mut self, rail: usize) {
+        crate::ha_launcher::rimefell_ui::set_active(rail);
+        // The rail starts a page at its top, so an open Settings card closes.
+        crate::ha_launcher::rimefell_ui::set_settings_card(0);
+        let page = RIMEFELL_RAIL_PAGES
+            .get(rail)
+            .copied()
+            .flatten()
+            .unwrap_or(crate::ha_launcher::catalog::Page::Play);
+        self.open_page(page);
+    }
+
     /// Switches the active profile: the same steps the launcher's own chooser takes, in one place so
     /// the home screen's pills and its profile chip cannot drift from it.
     fn choose_profile(&mut self, profile: u32) -> Result<()> {
@@ -7056,14 +7072,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             Some(Action::Rimefell(act)) => {
                 use crate::ha_launcher::rimefell_ui::Act;
                 match act {
-                    Act::Rail(index) => {
-                        crate::ha_launcher::rimefell_ui::set_active(index);
-                        // The rail starts a page at its top, so an open Settings card closes.
-                        crate::ha_launcher::rimefell_ui::set_settings_card(0);
-                        if let Some(page) = RIMEFELL_RAIL_PAGES.get(index).copied().flatten() {
-                            self.open_page(page);
-                        }
-                    }
+                    Act::Rail(index) => self.shell_page(index),
                     // The banner's launch pill is the launcher's own Play.
                     Act::Launch => self.action(events)?,
                     Act::HelpTopic(topic) => {
@@ -7088,7 +7097,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.pending_focus = Some(Action::Dismiss);
                     }
                     Act::ServersAll => {
-                        crate::ha_launcher::rimefell_ui::set_active(7);
+                        self.shell_page(7);
                         crate::ha_launcher::rimefell_servers::refresh(true);
                         self.catalog.status = "Refreshing server counts…".into();
                     }
@@ -7164,12 +7173,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         }
                     }
                     // The account tile at the foot of the rail opens the profile page.
-                    Act::Avatar => {
-                        crate::ha_launcher::rimefell_ui::set_active(8);
-                        if let Some(page) = RIMEFELL_RAIL_PAGES.get(8).copied().flatten() {
-                            self.open_page(page);
-                        }
-                    }
+                    Act::Avatar => self.shell_page(8),
                     // The update modal: installing hands over to the game's own updater, which is
                     // not wired here yet, so both buttons close it and say what happened.
                     Act::UpdateNow => {
