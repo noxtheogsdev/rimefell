@@ -69,9 +69,30 @@ def release_version():
 
 
 def version_code(name):
-    """Monotonic, derived from the same numbers: 0.2.9 is 209, 0.2.10 is 210, 0.3.0 is 300."""
+    """Monotonic, derived from the same numbers: 0.2.9 is 209, 0.2.10 is 210, 0.3.0 is 300.
+
+    The scheme only works while the minor and the patch are two digits each. A tag outside that
+    would share its code with a different tag (0.2.100 and 0.3.0 both came out as 300), and Android
+    refuses to install either over the other while the newer-looking versionName makes the failure
+    look like something else. So the code is decoded back here: if it does not reproduce the same
+    three numbers, this is not a build to ship and the build stops.
+    """
     major, minor, patch = (int(part) for part in name.split("."))
-    return major * 10000 + minor * 100 + patch
+    if minor > 99 or patch > 99:
+        sys.exit(
+            f"build_apk: release version {name} has a part above 99. The version code scheme "
+            "(major*10000 + minor*100 + patch) cannot tell it apart from another tag, and two tags "
+            "with one code can never be installed over each other. Tag a version with a two-digit "
+            "minor and patch, or change the scheme."
+        )
+    code = major * 10000 + minor * 100 + patch
+    if (code // 10000, (code // 100) % 100, code % 100) != (major, minor, patch):
+        sys.exit(
+            f"build_apk: version code {code} for {name} does not decode back to {name}; two tags "
+            "would share it, so this build stops instead of shipping an APK that cannot be "
+            "installed over the other."
+        )
+    return code
 
 
 VERSION_NAME = release_version()
