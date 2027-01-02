@@ -59,34 +59,42 @@ fn my3_accent_soft() -> u32 {
 
 /// The approved background picture, painted behind the default pages.
 ///
-/// Cover-scaled: the larger of the two ratios wins, so the picture fills the surface in portrait and
-/// landscape alike and is cropped rather than letterboxed or stretched. It is decoded once and kept
-/// in `rimefell_assets`' cache, so a frame costs one textured quad, never a PNG decode.
+/// One path for every surface, so a phone held wide (about 2.23:1, which is how this launcher runs
+/// on his phone), a phone held tall (9:20), a tablet and a desktop window all get the same
+/// background. The picture is drawn whole, centred and unmodified, scaled to fit inside the
+/// surface; the rest of the surface is the picture's own blurred copy stretched to fill it, so there
+/// is never a bar, a letterbox or a stretched picture. One scrim over the whole composition keeps the
+/// pages' light text readable on top of it.
 ///
-/// Measured rather than assumed: the brightest sampled pixel of `rimefell-bg.png` has a linear
-/// luminance of 0.016 and the mean is 0.002, which leaves the pages' muted text (0xA39BBF, luminance
-/// 0.35) at about 6:1 contrast and their primary text far above that. So nothing is laid over the
-/// picture. If it is ever replaced with a brighter one, re-measure before trusting this comment.
+/// Measured, not assumed, on this picture: it is far brighter than the old plate (snow field and
+/// starfield), so the scrim is doing real work. With 140/255 over the composition the worst 16x16 px
+/// block of the result sits at 0.0276 linear luminance on the wide surface and 0.0203 on the tall
+/// one, which puts the pages' muted text (0xA39BBF, luminance 0.350) at 5.15:1 and 5.69:1
+/// respectively, and primary text far above that. Nothing about text, layout or colour changed.
 ///
-/// False when the picture is missing or would not decode, so the caller paints the theme's own
-/// background instead of leaving a black screen.
+/// Both pictures decode once and live in `rimefell_assets`' cache, so a frame costs two textured
+/// quads and one scrim, never a PNG decode. False when a picture is missing or would not decode, so
+/// the caller paints the theme's own background instead of leaving a black screen.
 pub(crate) fn draw_rimefell_background(ui: &mut Ui, w: f32, h: f32) -> bool {
-    // Portrait surfaces get the portrait composition, landscape and tablets the wide one, and each
-    // falls back to the other before the caller falls back to the theme's gradient.
-    let portrait = h > w;
-    let (first, second) = if portrait {
-        ("bg-portrait", "bg")
-    } else {
-        ("bg", "bg-portrait")
-    };
-    paint_plate(ui, first, w, h) || paint_plate(ui, second, w, h)
+    if !paint_stretched(ui, "bg-blur", w, h) || !paint_contained(ui, "bg", w, h) {
+        return false;
+    }
+    ui.fill(0.0, 0.0, w, h, crate::ha_launcher::client::hud::rgba(2, 4, 8, 140));
+    true
 }
 
-/// One plate, cover-scaled to the surface. False when the picture is missing, will not decode, or
-/// the atlas would not take it.
-fn paint_plate(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
+/// The picture's blurred copy, stretched over the whole surface: the filled bands beside the plate.
+fn paint_stretched(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
     let drawn = crate::ha_launcher::rimefell_assets::with(key, |p| {
-        let scale = (w / p.width as f32).max(h / p.height as f32);
+        ui.image(key, p.width, p.height, &p.rgba, 0.0, 0.0, w, h)
+    });
+    matches!(drawn, Some(true))
+}
+
+/// The picture itself, whole, centred and unscaled apart from the fit, inside the surface.
+fn paint_contained(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
+    let drawn = crate::ha_launcher::rimefell_assets::with(key, |p| {
+        let scale = (w / p.width as f32).min(h / p.height as f32);
         let (dw, dh) = (p.width as f32 * scale, p.height as f32 * scale);
         let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
         ui.image(key, p.width, p.height, &p.rgba, dx, dy, dw, dh)
