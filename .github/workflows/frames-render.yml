@@ -10,11 +10,6 @@ name: frames-render
 # pages, so a frame set can never be read as a picture of an app that draws something else.
 on:
   workflow_dispatch:
-  # Temporary: a push to frames-trigger.txt starts one render, because GitHub offers no Run
-  # workflow button for a workflow file that is not on the default branch. Reverted after the run.
-  push:
-    branches: [rimefell-port]
-    paths: ['frames-trigger.txt']
 permissions:
   contents: write
 concurrency:
