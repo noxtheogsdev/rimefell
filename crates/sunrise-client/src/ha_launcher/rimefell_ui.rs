@@ -76,9 +76,10 @@ pub struct View<'a> {
     /// The field draws its filled state from this rather than from a sample string.
     pub query: &'a str,
     pub searching: bool,
-    /// The profile the launcher has selected, as the launcher names it. The chip shows this, not the
-    /// first row of a list.
+    /// The profile the launcher has selected, as the launcher names it, and its index. The chip
+    /// shows this, and the list marks it, rather than assuming the first row.
     pub profile: &'a str,
+    pub profile_index: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -464,16 +465,11 @@ pub enum Act {
     SignOut,
     /// Open a Help topic by index; 0 returns to the list.
     HelpTopic(usize),
-    /// The PROFILE button on the home page's card.
-    ProfileOpen,
-    /// The card's own Play pill.
-    PanelPlay,
-    /// The card's banner strip.
-    Banner,
-    /// One of the card's social tiles, by index.
-    Social(usize),
-    /// The search field across the top of the home screen.
+    /// A row picked in a chip's open list: which chip, which row.
+    ChipPick(usize, usize),
+    /// The search field across the top of the home screen, and its clear button.
     SearchField,
+    SearchClear,
     /// One of the home screen's three chips, by index.
     Chip(usize),
     /// A profile row's Play pill in the Popular Profiles panel, by index.
@@ -573,10 +569,18 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
         && let Some(h) = hits.iter().find(|h| h.act == act)
     {
         let r = h.drawn;
-        let radius = (r[3] * 0.5).min(f.len(22.0));
-        // The press follows the screen it lands on: the home screen's violet, never the old lime.
-        ui.rounded(r[0], r[1], r[2], r[3], radius, paint_a(d::H2_VIOLET, 0.28));
-        ui.border(r[0], r[1], r[2], r[3], radius, paint(d::H2_VIOLET));
+        // The press follows the control's own shape: the controls on this screen are drawn at 10
+        // to 14 design px of corner, so a single half-height cap rounded everything into a pill.
+        let radius = (r[3] * 0.5).min(f.len(12.0));
+        // The press follows the screen it lands on: the home screen's violet, and the theme's own
+        // accent everywhere else, never the old lime.
+        let (wash, line) = if view.active == 0 {
+            (paint_a(d::H2_VIOLET, 0.28), paint(d::H2_VIOLET))
+        } else {
+            (paint_a(d::ACCENT, 0.22), paint(d::ACCENT))
+        };
+        ui.rounded(r[0], r[1], r[2], r[3], radius, wash);
+        ui.border(r[0], r[1], r[2], r[3], radius, line);
     }
     if let Some(status) = view.status {
         toast(ui, &f, status);
@@ -665,7 +669,14 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         segment(ui, mx + mw * 0.5 - half, y, mx + mw * 0.5 + half, y + f.len(4.0), f.len(2.4), ink);
     }
 
-    for (slot, index) in HOME_RAIL.iter().enumerate() {
+    // Home draws the board's six; every other page keeps the app's full rail so no destination
+    // loses its way in.
+    let rail: Vec<usize> = if view.active == 0 {
+        HOME_RAIL.to_vec()
+    } else {
+        (0..RAIL.len()).collect()
+    };
+    for (slot, index) in rail.iter().enumerate() {
         let item = &RAIL[*index];
         let top = d::H2_RAIL_FIRST + slot as f32 * d::H2_RAIL_STEP;
         let rect = f.rect(d::H2_RAIL_X, top, d::H2_RAIL_ICON, d::H2_RAIL_H);
@@ -690,9 +701,11 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         if !name.is_empty() {
             ui.avatar_head_2d(rect[0] + inner, rect[1] + inner, rect[2] - inner * 2.0, name);
         }
-        let dot = f.len(4.5);
-        ui.rounded(rect[0] + rect[2] - dot * 2.4, rect[1] + rect[3] - dot * 2.4, dot * 2.0, dot * 2.0,
-            dot, paint(d::H2_GREEN));
+        if !name.is_empty() {
+            let dot = f.len(4.5);
+            ui.rounded(rect[0] + rect[2] - dot * 2.4, rect[1] + rect[3] - dot * 2.4, dot * 2.0, dot * 2.0,
+                dot, paint(d::H2_GREEN));
+        }
         hit(hits, rect, Act::Rail(8));
     }
 }
@@ -723,14 +736,46 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
 // ---------------------------------------------------------------------------------------------
 // Home
 
+/// Everything the home screen reads, read once per draw. The lists and the feed are thread-local
+/// state, and reading them three times per frame was work for nothing.
+struct HomeData {
+    version: String,
+    /// Name, note and tint of each profile, as the launcher reports them.
+    profiles: Vec<(String, String, u32)>,
+    selected: usize,
+    news: Vec<(String, String)>,
+}
+
+impl HomeData {
+    fn read(view: &View<'_>) -> Self {
+        let (instances, _mods) = lists();
+        Self {
+            version: latest_version().unwrap_or_else(|| "—".to_string()),
+            profiles: instances
+                .iter()
+                .map(|r| (r.name.clone(), r.note.clone(), r.tint))
+                .collect(),
+            selected: view.profile_index.min(instances.len().saturating_sub(1)),
+            news: news_items(),
+        }
+    }
+
+    fn has_profile(&self) -> bool {
+        !self.profiles.is_empty()
+    }
+}
+
 fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // The approved home screen: search, hero, three chips and Play, then the news and profiles
     // panels. Every block is placed from the frozen board's own coordinates.
+    let data = HomeData::read(view);
     home_search(ui, f, view, hits);
-    home_hero(ui, f, view, hits);
-    home_chips(ui, f, view, hits);
-    home_news(ui, f, hits);
-    home_profiles(ui, f, hits);
+    home_hero(ui, f, view, &data, hits);
+    home_chips(ui, f, view, &data, hits);
+    home_news(ui, f, &data, hits);
+    home_profiles(ui, f, &data, hits);
+    // The open chip's list is drawn last, over the panels below it, so nothing covers it.
+    chip_popup(ui, f, &data, hits);
 }
 
 /// The one line of promo copy on the hero. It is the board's own line, kept in one place so it is
@@ -793,7 +838,7 @@ fn home_search(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     hit(hits, r, Act::SearchField);
 }
 
-fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
+fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mut Vec<Hit>) {
     let r = f.rect(d::H2_HERO[0], d::H2_HERO[1], d::H2_HERO[2], d::H2_HERO[3]);
     let rad = f.len(d::H2_R);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
@@ -824,11 +869,20 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let by = r[1] + f.len(by);
     let bw = f.wid(bw);
     let bh = f.len(bh);
-    ui.rounded(bx, by, bw, bh, f.len(10.0), paint(d::H2_VIOLET));
-    play_glyph(ui, bx + f.wid(26.0), by + bh * 0.5, f.len(10.0), paint(d::TEXT));
+    // With nothing to launch the button keeps its place and loses its face and its tap, the same
+    // rule as the wide Play under the chips.
+    let (face, ink) = if data.has_profile() {
+        (paint(d::H2_VIOLET), paint(d::TEXT))
+    } else {
+        (paint_a(d::TEXT, 0.06), paint_a(d::TEXT, 0.35))
+    };
+    ui.rounded(bx, by, bw, bh, f.len(10.0), face);
+    play_glyph(ui, bx + f.wid(26.0), by + bh * 0.5, f.len(10.0), ink);
     text(ui, f, Face::Medium, f.len(21.0), bx + f.wid(48.0), by + bh * 0.5 + f.len(7.0),
-        paint(d::TEXT), "Play Minecraft");
-    hit(hits, [bx, by, bw, bh], Act::Launch);
+        ink, "Play Minecraft");
+    if data.has_profile() {
+        hit(hits, [bx, by, bw, bh], Act::Launch);
+    }
 
     // The Online pill and the version chip, inside the hero's top-right corner.
     let pill_w = f.wid(120.0);
@@ -837,17 +891,20 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // The render reads Online first, then the version chip.
     let pill_x = r[0] + r[2] - f.wid(58.0) - chip_w - f.wid(14.0) - pill_w;
     let pill_y = r[1] + f.len(24.0);
-    ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
-    let dot = f.len(5.0);
-    ui.rounded(pill_x + f.wid(18.0), pill_y + pill_h * 0.5 - dot, dot * 2.0, dot * 2.0, dot, paint(d::H2_GREEN));
-    text(ui, f, Face::Regular, f.len(16.0), pill_x + f.wid(34.0), pill_y + pill_h * 0.5 + f.len(6.0),
-        paint_a(d::TEXT, 0.8), "Online");
+    // The Online pill says Online only when something has reported a population; otherwise it is
+    // not drawn at all, rather than claiming a state nothing confirmed.
+    if view.online.is_some() {
+        ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
+        let dot = f.len(5.0);
+        ui.rounded(pill_x + f.wid(18.0), pill_y + pill_h * 0.5 - dot, dot * 2.0, dot * 2.0, dot, paint(d::H2_GREEN));
+        text(ui, f, Face::Regular, f.len(16.0), pill_x + f.wid(34.0), pill_y + pill_h * 0.5 + f.len(6.0),
+            paint_a(d::TEXT, 0.8), "Online");
+    }
 
     let chip_x = r[0] + r[2] - f.wid(58.0) - chip_w;
     ui.rounded(chip_x, pill_y, chip_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
-    let version = latest_version().unwrap_or_else(|| "—".to_string());
     text(ui, f, Face::Medium, f.len(16.0), chip_x + f.wid(20.0), pill_y + pill_h * 0.5 + f.len(6.0),
-        paint_a(d::TEXT, 0.85), &version);
+        paint_a(d::TEXT, 0.85), &data.version);
     chevron_down(ui, f, chip_x + chip_w - f.wid(30.0), pill_y + pill_h * 0.5 - f.len(7.0), paint_a(d::TEXT, 0.6));
     hit(hits, [chip_x, pill_y, chip_w, pill_h], Act::Chip(0));
     let _ = view;
@@ -860,6 +917,7 @@ thread_local! {
 
 /// Opens a chip's list, or closes it when it is already the open one.
 pub fn toggle_chip(index: usize) {
+    CHIP_SCROLL.with(|c| c.set(0.0));
     OPEN_CHIP.with(|c| c.set(if c.get() == Some(index) { None } else { Some(index) }));
 }
 
@@ -872,111 +930,128 @@ fn open_chip() -> Option<usize> {
     OPEN_CHIP.with(|c| c.get())
 }
 
-fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    let (inst_name, _note, _mods) = {
-        let (instances, mods) = lists();
-        match instances.first() {
-            Some(row) => (row.name.clone(), row.note.clone(), mods.len()),
-            None => (String::new(), String::new(), mods.len()),
-        }
-    };
-    // The selected profile, as the launcher names it; nothing is inferred from a list order.
+thread_local! {
+    /// How far the open chip's list is scrolled.
+    static CHIP_SCROLL: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+fn chip_scroll() -> f32 {
+    CHIP_SCROLL.with(|c| c.get())
+}
+
+/// Scrolls the open chip's list.
+pub fn scroll_chip(dy: f32) {
+    CHIP_SCROLL.with(|c| c.set((c.get() + dy).max(0.0)));
+}
+
+fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &mut Vec<Hit>) {
     let profile = if view.profile.trim().is_empty() {
         "No profile".to_string()
     } else {
         view.profile.trim().to_string()
     };
-    let version = latest_version().unwrap_or_else(|| "—".to_string());
     // The RAM figure the board shows has no source in the launcher: nothing here allocates memory, so
     // the chip says so instead of printing a number that is not true.
-    let has_profile = !inst_name.is_empty();
-    let profiles: Vec<String> = {
-        let (instances, _) = lists();
-        instances.iter().map(|r| r.name.clone()).collect()
-    };
     let chips: [(&str, String); 3] = [
-        ("Latest Version", version.clone()),
+        ("Latest Version", data.version.clone()),
         ("Current Profile", profile),
         ("Allocated RAM", "Not set".to_string()),
     ];
     for (i, (label, value)) in chips.iter().enumerate() {
         let x = d::H2_CHIP_W.mul_add(i as f32, d::H2_CHIP_GAP.mul_add(i as f32, d::H2_NEWS_X));
         let r = f.rect(x, d::H2_CHIP_Y, d::H2_CHIP_W, d::H2_CHIP_H);
-        let rad = f.len(18.0);
+        let rad = f.len(10.0);
         ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
         ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
-        // The chip's mark.
-        let mark = f.len(46.0);
-        let mx = r[0] + f.wid(30.0);
+        let mark = f.len(26.0);
+        let mx = r[0] + f.wid(16.0);
         let my = r[1] + (r[3] - mark) * 0.5;
-        ui.rounded(mx, my, mark, mark, f.len(12.0), paint_a(d::H2_VIOLET, 0.22));
-        chip_mark(ui, f, i, mx + mark * 0.5, my + mark * 0.5, f.len(11.0), paint(d::TEXT));
-        let lx = mx + mark + f.wid(18.0);
-        text(ui, f, Face::Regular, f.len(15.0), lx, r[1] + f.len(40.0), paint_a(d::TEXT, 0.5), label);
-        let value_fit = ui.fit_text(Face::SemiBold, f.len(24.0), value, r[2] - (lx - r[0]) - f.wid(70.0));
-        text(ui, f, Face::SemiBold, f.len(24.0), lx, r[1] + f.len(78.0), paint(d::TEXT), &value_fit);
-        chevron_down(ui, f, r[0] + r[2] - f.wid(46.0), r[1] + r[3] * 0.5 - f.len(7.0), paint_a(d::TEXT, 0.55));
+        chip_mark(ui, f, i, mx + mark * 0.5, my + mark * 0.5, f.len(8.0), paint_a(d::TEXT, 0.85));
+        let lx = mx + mark + f.wid(12.0);
+        text(ui, f, Face::Regular, f.len(11.0), lx, r[1] + f.len(26.0), paint_a(d::TEXT, 0.5), label);
+        let value_fit = ui.fit_text(Face::SemiBold, f.len(17.0), value, r[2] - (lx - r[0]) - f.wid(44.0));
+        text(ui, f, Face::SemiBold, f.len(17.0), lx, r[1] + f.len(46.0), paint(d::TEXT), &value_fit);
+        chevron_down(ui, f, r[0] + r[2] - f.wid(28.0), r[1] + r[3] * 0.5 - f.len(5.0), paint_a(d::TEXT, 0.55));
         hit(hits, r, Act::Chip(i));
     }
-    // The wide Play button that closes the row. With no profile there is nothing to start, so it
-    // draws its disabled face and takes no tap: a button that cannot act does not invite one.
+
+    // The wide Play button. With no profile there is nothing to start, so it draws its disabled face
+    // and takes no tap.
     let r = f.rect(d::H2_PLAY_X, d::H2_CHIP_Y, d::H2_PLAY_W, d::H2_CHIP_H);
     let label = "Play";
-    let lw = ui.measure(Face::SemiBold, f.len(26.0), label);
-    let group = lw + f.wid(26.0);
-    let (face, ink) = if has_profile {
+    let lw = ui.measure(Face::SemiBold, f.len(19.0), label);
+    let group = lw + f.wid(20.0);
+    let (face, ink) = if data.has_profile() {
         (paint(d::H2_VIOLET), paint(d::TEXT))
     } else {
         (paint_a(d::TEXT, 0.06), paint_a(d::TEXT, 0.35))
     };
-    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), face);
-    if !has_profile {
-        ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, 0.08));
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(10.0), face);
+    if !data.has_profile() {
+        ui.border(r[0], r[1], r[2], r[3], f.len(10.0), paint_a(d::TEXT, 0.08));
     }
-    play_glyph(ui, r[0] + (r[2] - group) * 0.5 + f.wid(4.0), r[1] + r[3] * 0.5, f.len(11.0), ink);
-    text(ui, f, Face::SemiBold, f.len(26.0), r[0] + (r[2] - group) * 0.5 + f.wid(26.0),
-        r[1] + r[3] * 0.5 + f.len(9.0), ink, label);
-    if has_profile {
+    play_glyph(ui, r[0] + (r[2] - group) * 0.5 + f.wid(3.0), r[1] + r[3] * 0.5, f.len(9.0), ink);
+    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + (r[2] - group) * 0.5 + f.wid(20.0),
+        r[1] + r[3] * 0.5 + f.len(7.0), ink, label);
+    if data.has_profile() {
         hit(hits, r, Act::Launch);
-    }
-
-    // The open chip's list, under its own chip, carrying only what the launcher really has.
-    if let Some(open) = open_chip() {
-        let x = d::H2_CHIP_W.mul_add(open as f32, d::H2_CHIP_GAP.mul_add(open as f32, d::H2_NEWS_X));
-        let items: Vec<String> = match open {
-            0 => vec![version.clone()],
-            1 => profiles.clone(),
-            _ => vec!["Not set".to_string()],
-        };
-        let row_h = f.len(46.0);
-        let pad = f.len(12.0);
-        let list_h = row_h * items.len() as f32 + pad * 2.0;
-        let lr = f.rect(x, d::H2_CHIP_Y + d::H2_CHIP_H + 10.0, d::H2_CHIP_W, 0.0);
-        let top = lr[1];
-        ui.rounded(lr[0], top, lr[2], list_h, f.len(14.0), paint(d::H2_PANEL));
-        ui.border(lr[0], top, lr[2], list_h, f.len(14.0), paint_a(d::TEXT, 0.10));
-        for (i, item) in items.iter().enumerate() {
-            let y = top + pad + i as f32 * row_h;
-            if i == 0 {
-                ui.rounded(lr[0] + f.wid(8.0), y, lr[2] - f.wid(16.0), row_h - f.len(4.0), f.len(10.0),
-                    paint(d::H2_VIOLET_DIM));
-            }
-            let fitted = ui.fit_text(Face::Regular, f.len(17.0), item, lr[2] - f.wid(40.0));
-            text(ui, f, Face::Regular, f.len(17.0), lr[0] + f.wid(22.0), y + f.len(29.0),
-                if i == 0 { paint(d::TEXT) } else { paint_a(d::TEXT, 0.7) }, &fitted);
-            hit(hits, [lr[0] + f.wid(8.0), y, lr[2] - f.wid(16.0), row_h - f.len(4.0)], Act::Chip(open));
-        }
     }
 }
 
-fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+/// The open chip's list. It is a selection control: each row is its own action, the selected row is
+/// marked, a long list is capped and scrolls, and it draws after the panels so nothing covers it.
+fn chip_popup(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
+    let Some(open) = open_chip() else { return };
+    let items: Vec<String> = match open {
+        0 => vec![data.version.clone()],
+        1 => data.profiles.iter().map(|(n, _, _)| n.clone()).collect(),
+        _ => vec!["Not set".to_string()],
+    };
+    if items.is_empty() {
+        return;
+    }
+    let x = d::H2_CHIP_W.mul_add(open as f32, d::H2_CHIP_GAP.mul_add(open as f32, d::H2_NEWS_X));
+    let row_h = f.len(30.0);
+    let pad = f.len(8.0);
+    let max_h = f.len(180.0);
+    let want_h = row_h * items.len() as f32 + pad * 2.0;
+    let list_h = want_h.min(max_h);
+    let top = f.y(d::H2_CHIP_Y + d::H2_CHIP_H + 6.0);
+    let left = f.x(x);
+    let width = f.wid(d::H2_CHIP_W);
+    ui.rounded(left, top, width, list_h, f.len(10.0), paint(d::H2_PANEL));
+    ui.border(left, top, width, list_h, f.len(10.0), paint_a(d::TEXT, 0.12));
+
+    // The scroll offset is the popup's own, so a long profile list can be walked.
+    let offset = chip_scroll().min((want_h - list_h).max(0.0));
+    ui.set_clip(Some([left, top, width, list_h]));
+    for (i, item) in items.iter().enumerate() {
+        let y = top + pad + i as f32 * row_h - offset;
+        if y + row_h < top || y > top + list_h {
+            continue;
+        }
+        let selected = if open == 1 { i == data.selected } else { i == 0 };
+        if selected {
+            ui.rounded(left + f.wid(4.0), y, width - f.wid(8.0), row_h - f.len(2.0), f.len(6.0),
+                paint(d::H2_VIOLET_DIM));
+        }
+        let fitted = ui.fit_text(Face::Regular, f.len(13.0), item, width - f.wid(26.0));
+        text(ui, f, Face::Regular, f.len(13.0), left + f.wid(12.0), y + f.len(19.0),
+            if selected { paint(d::TEXT) } else { paint_a(d::TEXT, 0.75) }, &fitted);
+        hit(hits, [left + f.wid(4.0), y, width - f.wid(8.0), row_h - f.len(2.0)], Act::ChipPick(open, i));
+    }
+    ui.set_clip(None);
+}
+
+fn home_news(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
     let r = f.rect(d::H2_NEWS_X, d::H2_PANEL_Y, d::H2_NEWS_W, d::H2_PANEL_H);
     let rad = f.len(d::H2_R);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
     ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
 
     let head_base = r[1] + f.len(42.0);
-    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + f.wid(30.0), head_base, paint(d::TEXT), "Latest News");
+    bolt(ui, f, r[0] + f.wid(34.0), head_base - f.len(7.0), f.len(7.0), paint(d::H2_VIOLET));
+    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + f.wid(52.0), head_base, paint(d::TEXT), "Latest News");
     let all = "View All";
     let aw = ui.measure(Face::Regular, f.len(16.0), all);
     let ax = r[0] + r[2] - f.wid(30.0) - aw;
@@ -985,7 +1060,7 @@ fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     hit(hits, [ax - f.wid(10.0), head_base - f.len(22.0), aw + f.wid(34.0), f.len(34.0)], Act::NewsAll);
 
     // The newest real item: its picture if the feed has one, its headline, its summary and its date.
-    let items = news_items();
+    let items = &data.news;
     let body_top = r[1] + f.len(66.0);
     let thumb_w = f.wid(452.0);
     let thumb_h = r[3] - f.len(66.0) - f.len(24.0);
@@ -996,14 +1071,20 @@ fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let tw = (r[0] + r[2] - f.wid(30.0) - tx).max(f.wid(120.0));
     match items.first() {
         Some((title, summary)) => {
+            // The headline sits against the middle of the picture, as the board has it, rather than
+            // pinned to the picture's top edge.
+            let mid = body_top + thumb_h * 0.5;
             let fitted = ui.fit_text(Face::SemiBold, f.len(26.0), title, tw);
-            text(ui, f, Face::SemiBold, f.len(26.0), tx, body_top + f.len(36.0), paint(d::TEXT), &fitted);
-            let mut y = body_top + f.len(76.0);
+            text(ui, f, Face::SemiBold, f.len(26.0), tx, mid - f.len(6.0), paint(d::TEXT), &fitted);
+            let mut y = mid + f.len(28.0);
             for line in wrap_lines(ui, Face::Regular, f.len(17.0), summary, tw).iter().take(4) {
                 text(ui, f, Face::Regular, f.len(17.0), tx, y, paint_a(d::TEXT, 0.6), line);
                 y += f.len(26.0);
             }
-            hit(hits, r, Act::News(0));
+            // The panel opens the article, but not over the link in its heading: that link is drawn
+            // first and keeps its own tap.
+            let link_top = r[1];
+            hit(hits, [r[0], link_top + f.len(64.0), r[2], r[3] - f.len(64.0)], Act::News(0));
         }
         None => {
             text(ui, f, Face::Regular, f.len(19.0), tx, body_top + f.len(36.0),
@@ -1012,36 +1093,36 @@ fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     }
 }
 
-fn home_profiles(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+fn home_profiles(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
     let r = f.rect(d::H2_PROFILES_X, d::H2_PANEL_Y, d::H2_PROFILES_W, d::H2_PANEL_H);
     let rad = f.len(d::H2_R);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
     ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
-    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + f.wid(30.0), r[1] + f.len(42.0),
+    star(ui, f, r[0] + f.wid(34.0), r[1] + f.len(35.0), f.len(7.0), paint(d::H2_VIOLET));
+    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + f.wid(52.0), r[1] + f.len(42.0),
         paint(d::TEXT), "Popular Profiles");
 
     // The profiles the launcher really has, in the order it lists them. Nothing is invented: with no
     // profiles the panel says so.
-    let (instances, _mods) = lists();
-    if instances.is_empty() {
+    if data.profiles.is_empty() {
         text(ui, f, Face::Regular, f.len(18.0), r[0] + f.wid(30.0), r[1] + f.len(96.0),
             paint_a(d::TEXT, 0.5), "No profiles yet.");
         return;
     }
     let row_h = f.len(74.0);
-    for (i, row) in instances.iter().take(3).enumerate() {
+    for (i, (name, note, tint)) in data.profiles.iter().take(3).enumerate() {
         let cy = r[1] + f.len(84.0) + i as f32 * row_h;
         let mark = f.len(38.0);
         // The row's own tint, which the launcher sets per profile, so two profiles never look alike.
         ui.rounded(r[0] + f.wid(30.0), cy, mark, mark, f.len(10.0), paint_a(d::TEXT, 0.07));
         ui.rounded(r[0] + f.wid(30.0) + f.len(6.0), cy + f.len(6.0), mark - f.len(12.0), mark - f.len(12.0),
-            f.len(6.0), color::with_alpha(row.tint, 0.85));
+            f.len(6.0), color::with_alpha(*tint, 0.85));
         let nx = r[0] + f.wid(30.0) + mark + f.wid(16.0);
         let pill_w = f.wid(86.0);
         let avail = (r[0] + r[2] - f.wid(30.0) - pill_w - f.wid(16.0) - nx).max(f.wid(60.0));
-        let name = ui.fit_text(Face::Medium, f.len(19.0), &row.name, avail);
+        let name = ui.fit_text(Face::Medium, f.len(19.0), name, avail);
         text(ui, f, Face::Medium, f.len(19.0), nx, cy + f.len(20.0), paint(d::TEXT), &name);
-        let note = ui.fit_text(Face::Regular, f.len(14.0), &row.note, avail);
+        let note = ui.fit_text(Face::Regular, f.len(14.0), note, avail);
         text(ui, f, Face::Regular, f.len(14.0), nx, cy + f.len(42.0), paint_a(d::TEXT, 0.5), &note);
 
         let ph = f.len(34.0);
@@ -2060,5 +2141,24 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
             ui.border(cx - s * 0.8, cy - s * 0.8, s * 1.6, s * 1.6, s * 0.8, color);
             ui.fill(cx - t / 2.0, cy - t / 2.0, t, t, color);
         }
+    }
+}
+
+/// The news bolt: the sheet's lightning mark before "Latest News".
+fn bolt(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
+    segment(ui, cx + s * 0.3, cy - s, cx - s * 0.4, cy + s * 0.1, f.len(2.0), color);
+    segment(ui, cx - s * 0.4, cy + s * 0.1, cx + s * 0.2, cy + s * 0.1, f.len(2.0), color);
+    segment(ui, cx + s * 0.2, cy + s * 0.1, cx - s * 0.3, cy + s, f.len(2.0), color);
+}
+
+/// The star before "Popular Profiles".
+fn star(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
+    let mut prev = (cx, cy - s);
+    for i in 1..=10 {
+        let a = -std::f32::consts::FRAC_PI_2 + (i as f32 / 10.0) * std::f32::consts::TAU;
+        let r = if i % 2 == 0 { s * 0.45 } else { s };
+        let next = (cx + r * a.cos(), cy + r * a.sin());
+        segment(ui, prev.0, prev.1, next.0, next.1, f.len(1.8), color);
+        prev = next;
     }
 }

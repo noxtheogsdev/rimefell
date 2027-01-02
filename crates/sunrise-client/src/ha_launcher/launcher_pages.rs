@@ -1596,6 +1596,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 query: &self.catalog.query,
                 searching: self.catalog.editing == Some("search"),
                 profile: &profile_label,
+                profile_index: self.catalog.config.profile as usize,
             };
             let safe = Self::rimefell_safe_area(ui.density);
             // The shell's lists are the client's own: its profiles are the instances, and the mods
@@ -6862,56 +6863,29 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.refresh_wardrobe_account();
                     }
                     Act::SettingsCard(_) => self.open_page(Page::Settings),
-                    // The home screen's search field opens the page that has the launcher's own
-                    // search on it.
-                    Act::SearchField => self.open_page(Page::Mods),
-                    // A chip opens its own list, under itself, the way the board draws it.
-                    Act::Chip(index) => crate::ha_launcher::rimefell_ui::toggle_chip(index),
-                    // A profile's Play pill: switching which profile starts is not wired here, and
-                    // saying so is better than starting the wrong one.
-                    Act::ProfilePlay(_) => {
-                        self.catalog.status =
-                            "Starting a profile from this panel is not wired yet. The profiles are under Installed."
-                                .to_string();
+                    // Tapping the home screen's search field gives it the keyboard: the launcher's
+                    // editor owns the text, and the shell draws what it holds.
+                    Act::SearchField => {
+                        crate::ha_launcher::rimefell_ui::close_chip();
+                        self.catalog.editing = Some("search");
                     }
-                    // The card's PROFILE button opens the page the rail's Profile item opens, so
-                    // both ways in land in the same place.
-                    Act::ProfileOpen => {
-                        crate::ha_launcher::rimefell_ui::set_active(8);
-                        if let Some(page) = RIMEFELL_RAIL_PAGES.get(8).copied().flatten() {
-                            self.open_page(page);
+                    Act::SearchClear => {
+                        self.catalog.query.clear();
+                        self.catalog.editing = None;
+                    }
+                    // A row picked in a chip's list: the profile chip switches the profile, the
+                    // other two have nothing to switch and only close.
+                    Act::ChipPick(chip, row) => {
+                        crate::ha_launcher::rimefell_ui::toggle_chip(chip);
+                        if chip == 1 {
+                            self.action(Some(Action::ChooseProfile(row as u32)))?;
                         }
                     }
-                    // The card's own Play pill is the launcher's Play, the same as the banner's.
-                    Act::PanelPlay => self.action(events)?,
-                    // The banner is where you left off: it opens the page that continues the game.
-                    Act::Banner => self.open_page(Page::Play),
-                    // The two social tiles are his own accounts, named by him: the tile opens it in
-                    // the browser. A device with nothing to open it says so instead of doing nothing.
-                    Act::Social(index) => {
-                        let url = match index {
-                            0 => "https://youtube.com/@NOX_YT99",
-                            _ => "https://instagram.com/nox_yt69",
-                        };
-                        self.catalog.status = if crate::ha_launcher::platform::open_url(url) {
-                            "Opening in your browser…".to_string()
-                        } else {
-                            "This device has no browser to open that link in.".to_string()
-                        };
-                    }
-                    Act::PageAction => {
-                        let active = crate::ha_launcher::rimefell_ui::active();
-                        if active == 7 {
-                            crate::ha_launcher::rimefell_servers::refresh(true);
-                            self.catalog.status = "Refreshing server counts…".into();
-                        } else {
-                            self.catalog.status = format!(
-                                "{}: this control is not wired to the launcher yet.",
-                                crate::ha_launcher::rimefell_ui::RAIL
-                                    .get(active)
-                                    .map_or("This page", |item| item.name)
-                            );
-                        }
+                    // A profile's Play pill starts that profile: it is chosen the way the launcher
+                    // chooses one, and then Play runs it.
+                    Act::ProfilePlay(index) => {
+                        self.action(Some(Action::ChooseProfile(index as u32)))?;
+                        self.action(events)?;
                     }
                     Act::Row(index) => {
                         let active = crate::ha_launcher::rimefell_ui::active();
