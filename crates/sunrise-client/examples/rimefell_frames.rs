@@ -21,7 +21,7 @@ use sunrise_client_lib::{
 use crate::ha_launcher::client::ui_theme::color;
 use crate::ha_launcher::rimefell_design::{self as d, SafeArea};
 use sunrise_client_lib::font::Patch;
-use crate::ha_launcher::rimefell_ui::{self, View};
+use crate::ha_launcher::rimefell_ui::{self, Act, View};
 
 // Re-rendered for the morning set: same renderer, one frame per page the report names.
 // Rendered on the head the morning build comes from, with the shim answering the version.
@@ -47,23 +47,31 @@ fn main() -> Result<()> {
 
     // The launcher is landscape; the design is 2400x1080. The portrait pass is here so the reflow
     // can be looked at too, not because the app runs that way.
-    let screens: [(&str, usize, [u32; 2]); 13] = [
-        ("home", 0, [2400, 1080]),
-        ("news", 1, [2400, 1080]),
-        ("instances", 2, [2400, 1080]),
-        ("mods", 3, [2400, 1080]),
-        ("cosmetics", 4, [2400, 1080]),
-        ("themes", 5, [2400, 1080]),
-        ("screenshots", 6, [2400, 1080]),
-        ("servers", 7, [2400, 1080]),
-        ("profile", 8, [2400, 1080]),
-        ("store", 9, [2400, 1080]),
-        ("settings", 10, [2400, 1080]),
-        ("help", 11, [2400, 1080]),
-        ("home-portrait", 0, [1080, 2400]),
+    let screens: [(&str, usize, [u32; 2], Option<Act>); 18] = [
+        ("home", 0, [2400, 1080], None),
+        ("news", 1, [2400, 1080], None),
+        ("instances", 2, [2400, 1080], None),
+        ("mods", 3, [2400, 1080], None),
+        ("cosmetics", 4, [2400, 1080], None),
+        ("themes", 5, [2400, 1080], None),
+        ("screenshots", 6, [2400, 1080], None),
+        ("servers", 7, [2400, 1080], None),
+        ("profile", 8, [2400, 1080], None),
+        ("store", 9, [2400, 1080], None),
+        ("settings", 10, [2400, 1080], None),
+        ("help", 11, [2400, 1080], None),
+        ("home-portrait", 0, [1080, 2400], None),
+        // The same pages with one control held down, driven through the shell's own press state:
+        // this is what a finger sees on the frame it lands, and the only way to see whether the
+        // pressed outline is actually there.
+        ("home-pressed", 0, [2400, 1080], Some(Act::Launch)),
+        ("servers-pressed", 7, [2400, 1080], Some(Act::Connect(0))),
+        ("settings-pressed", 10, [2400, 1080], Some(Act::SettingsCard(0))),
+        ("help-pressed", 11, [2400, 1080], Some(Act::HelpTopic(0))),
+        ("mods-pressed", 3, [2400, 1080], Some(Act::PageAction)),
     ];
 
-    for (name, page, [w, h]) in screens {
+    for (name, page, [w, h], pressed) in screens {
         let mut batch = HudBatch::scratch([w, h]);
         let (density, dp_w, dp_h) = {
             let mut ui = Ui::mobile(&atlas, &mut batch, (0.0, 0.0));
@@ -80,7 +88,9 @@ fn main() -> Result<()> {
                 status: None,
             };
             rimefell_ui::set_active(page);
+            rimefell_ui::set_pressed(pressed);
             rimefell_ui::draw(&mut ui, dp_w, dp_h, SafeArea::ZERO, &view);
+            rimefell_ui::set_pressed(None);
             ui.finish();
             (density, dp_w, dp_h)
         };
