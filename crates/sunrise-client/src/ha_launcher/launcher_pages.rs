@@ -110,12 +110,15 @@ fn build_shell_snapshot(
                 .iter()
                 .filter(|e| e.kind == crate::ha_launcher::browser::Kind::Mod)
                 .count();
+            // Profile 0 is the game folder itself and the launcher calls it Default everywhere
+            // else; the panel said "Profile 1" and "the game folder", which reads as a placeholder.
             instances.push(crate::ha_launcher::rimefell_ui::ListRow {
-                name: format!("Profile {}", id + 1),
-                note: if id == 0 {
-                    format!("{mods} mods · the game folder")
-                } else {
-                    format!("{mods} mods · its own saves")
+                name: if id == 0 { "Default".to_string() } else { format!("Profile {}", id + 1) },
+                note: match (id, mods) {
+                    (0, 0) => "No mods yet · saves and settings".to_string(),
+                    (0, n) => format!("{n} mods · saves and settings"),
+                    (_, 0) => "No mods yet · its own saves".to_string(),
+                    (_, n) => format!("{n} mods · its own saves"),
                 },
                 badge: None,
                 on: None,

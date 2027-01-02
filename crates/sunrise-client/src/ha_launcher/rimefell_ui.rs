@@ -1353,6 +1353,9 @@ fn home_news(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
     // picture would be. It is drawn as a plate on purpose - a soft gradient in the panel's own tones
     // with the shell's mark small and centred - because a flat tinted rectangle reads as an image
     // that failed to load. No screenshot goes here, and nothing claims to be the article's picture.
+    // With nothing in the feed there is no article, so there is no picture slot either: the plate is
+    // drawn only when there is an item, and the empty state below is what the panel shows instead.
+    if !items.is_empty() {
     ui.rounded(r[0] + f.wid(21.0), body_top, thumb_w, thumb_h, f.len(14.0), paint(d::H2_FIELD));
     let plate_inner = [
         r[0] + f.wid(21.0),
@@ -1380,6 +1383,7 @@ fn home_news(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
         f.len(16.0),
         paint_a(d::TEXT, 0.16),
     );
+    }
     let tx = r[0] + f.wid(21.0) + thumb_w + f.wid(26.0);
     let tw = (r[0] + r[2] - f.wid(30.0) - tx).max(f.wid(120.0));
     match items.first() {
@@ -1400,8 +1404,19 @@ fn home_news(ui: &mut Ui, f: &Frame, data: &HomeData, hits: &mut Vec<Hit>) {
             hit(hits, [r[0], link_top + f.len(64.0), r[2], r[3] - f.len(64.0)], Act::News(0));
         }
         None => {
-            text(ui, f, Face::Regular, f.len(19.0), tx, body_top + f.len(36.0),
-                paint_a(d::TEXT, 0.5), "No news yet.");
+            // A designed empty state rather than a bare slab: the mark, the heading and the line
+            // that says when something will appear.
+            let cx = r[0] + r[2] * 0.5;
+            let cy = body_top + f.len(120.0);
+            bolt(ui, f, cx, cy, f.len(14.0), paint_a(d::H2_VIOLET, 0.9));
+            let head = "No news yet";
+            let hw = ui.measure(Face::SemiBold, f.len(26.0), head);
+            text(ui, f, Face::SemiBold, f.len(26.0), cx - hw * 0.5, cy + f.len(56.0),
+                paint(d::TEXT), head);
+            let note = "Messages from the team appear here after the next start.";
+            let nw = ui.measure(Face::Regular, f.len(19.0), note);
+            text(ui, f, Face::Regular, f.len(19.0), cx - nw * 0.5, cy + f.len(88.0),
+                paint_a(d::TEXT, 0.45), note);
         }
     }
 }
