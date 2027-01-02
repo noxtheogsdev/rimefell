@@ -355,6 +355,13 @@ impl Chooser {
     pub fn draw(&mut self, ui: &mut Ui, targets: &mut Vec<([f32; 4], Action)>, modal_anim: f32) {
         let (w, h) = (ui.w, ui.h);
         let theme = crate::ha_launcher::client::ui_theme::active_theme();
+        // This sheet draws on top of the Rimefell shell, so it uses the shell's palette: the client's
+        // own theme colours read as a second app behind the new screen. Layout and sizes are
+        // untouched; only the colours change.
+        use crate::ha_launcher::rimefell_design as shell;
+        let ink = shell::TEXT;
+        let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
+        let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
         let slide = (1.0 - modal_anim.clamp(0.0, 1.0)) * 16.0;
         targets.clear();
         if !super::pages::draw_rimefell_background(ui, w, h) {
@@ -365,7 +372,7 @@ impl Chooser {
             24.0,
             32.0,
             32.0 + slide,
-            theme.text_primary,
+            ink,
             self.title,
         );
         ui.text(
@@ -373,11 +380,11 @@ impl Chooser {
             14.0,
             32.0,
             74.0 + slide,
-            theme.text_muted,
+            dim,
             self.help,
         );
         if let Some(device) = &self.device {
-            ui.hint_line(32.0, 100.0 + slide, w - 64.0, device, theme.accent);
+            ui.hint_line(32.0, 100.0 + slide, w - 64.0, device, shell::H2_VIOLET);
         }
         let top = 132.0 + slide;
         let bottom = h - 94.0;
@@ -398,9 +405,9 @@ impl Chooser {
                 74.0,
                 10.0,
                 if *selected {
-                    theme.surface_selected
+                    shell::H2_PILL_ACTIVE
                 } else {
-                    theme.surface
+                    shell::H2_PANEL
                 },
             );
             ui.stroke_rounded(
@@ -411,9 +418,9 @@ impl Chooser {
                 10.0,
                 if *selected { 1.6 } else { 1.0 },
                 if *selected {
-                    theme.accent
+                    shell::H2_VIOLET
                 } else {
-                    theme.border
+                    line
                 },
             );
             ui.stroke_rounded(
@@ -424,20 +431,20 @@ impl Chooser {
                 11.0,
                 1.8,
                 if *selected {
-                    theme.accent
+                    shell::H2_VIOLET
                 } else {
-                    theme.text_muted
+                    dim
                 },
             );
             if *selected {
-                ui.rounded(53.0, y + 31.0, 12.0, 12.0, 6.0, theme.accent);
+                ui.rounded(53.0, y + 31.0, 12.0, 12.0, 6.0, shell::H2_VIOLET);
             }
             ui.text(
                 Face::SemiBold,
                 17.0,
                 84.0,
                 y + 11.0,
-                theme.text_primary,
+                ink,
                 label,
             );
             ui.text(
@@ -445,7 +452,7 @@ impl Chooser {
                 13.0,
                 84.0,
                 y + 40.0,
-                theme.text_muted,
+                dim,
                 detail,
             );
             if let Some(c) = ui.clip_rect([32.0, y, w - 64.0, 74.0]) {
