@@ -21,6 +21,9 @@ fn bytes(key: &str) -> Option<&'static [u8]> {
         "bg" => include_bytes!("../../assets/rimefell/rimefell-bg.png"),
         "bg-blur" => include_bytes!("../../assets/rimefell/rimefell-bg-blur.png"),
         "card" => include_bytes!("../../assets/rimefell/rimefell-card.png"),
+        // The home screen's hero: a frame from the player's own pin, shipped at the source's own
+        // 1280x720 because that is the largest the pin serves.
+        "hero" => include_bytes!("../../assets/rimefell/rimefell-hero.png"),
         "firemc" => include_bytes!("../../assets/rimefell/logo-firemc.png"),
         "minewind" => include_bytes!("../../assets/rimefell/logo-minewind.png"),
         "applemc" => include_bytes!("../../assets/rimefell/logo-applemc.png"),
@@ -88,6 +91,8 @@ fn cap(key: &str) -> (u32, u32) {
         // The instance card's picture is a standalone texture too, and the card is a few hundred dp
         // across at most, so 1280 wide is more than any phone can show.
         "card" => (1280, 1280),
+        // The hero is drawn a few hundred dp across at most, and the source is 1280 wide.
+        "hero" => (1280, 1280),
         // The server logos are small to begin with.
         _ => (256, 256),
     }

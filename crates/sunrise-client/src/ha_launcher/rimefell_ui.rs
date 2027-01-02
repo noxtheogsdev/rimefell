@@ -732,6 +732,11 @@ fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 
 /// The one line of promo copy on the hero. It is the board's own line, kept in one place so it is
 /// not scattered through the drawing code.
+/// Where the hero's crop sits down the source frame, and how dark its left edge goes. Both are
+/// design values from the approved render and are fixed here so they cannot drift.
+const HERO_BAND_ANCHOR: f32 = 0.70;
+const HERO_SCRIM_LEFT: f32 = 0.82;
+
 const HERO_SUB: [&str; 2] = [
     "The ultimate Minecraft launcher",
     "for a better gaming experience.",
@@ -790,12 +795,13 @@ fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let rad = f.len(d::H2_R);
     ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
 
-    // The art: the shipped card picture over the right of the block, with its left edge taken down to
-    // the plate so the seam is a fade rather than a cut. The board used a purpose-built wide version
-    // of this art; the app has the 16:9 card, so it is cropped to cover the block.
-    let art_x = r[0] + r[2] * 0.28;
+    // The art: the player's own hero picture, covering the whole block. The crop is anchored 70% down
+    // the frame, which is the band the design fixed: at this block's shape the cover scale shows a
+    // 1280x247 band of the 1280x720 source, and 0.70 puts the fire inside it and the fox on its
+    // bottom edge. The anchor is a constant, so it cannot drift. The scrim runs from 0.82 at the left
+    // edge, where the words sit, to nothing on the right.
     let _ = crate::ha_launcher::launcher::pages::paint_card(
-        ui, "card", art_x, r[1], r[2] * 0.72, r[3], 0.5, 0.5, rad, 0.92, 0.0,
+        ui, "hero", r[0], r[1], r[2], r[3], 0.5, HERO_BAND_ANCHOR, rad, HERO_SCRIM_LEFT, 0.0,
     );
 
     // Welcome to / RimeFell, on the plate.
@@ -866,7 +872,11 @@ fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             None => (String::new(), String::new(), mods.len()),
         }
     };
-    let profile = if inst_name.is_empty() { "No profile".to_string() } else { inst_name };
+    let profile = if inst_name.is_empty() {
+        "No profile".to_string()
+    } else {
+        inst_name.clone()
+    };
     let version = latest_version().unwrap_or_else(|| "—".to_string());
     // The RAM figure the board shows has no source in the launcher: nothing here allocates memory, so
     // the chip says so instead of printing a number that is not true.
@@ -876,7 +886,7 @@ fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         instances.iter().map(|r| r.name.clone()).collect()
     };
     let chips: [(&str, String); 3] = [
-        ("Latest Version", version),
+        ("Latest Version", version.clone()),
         ("Current Profile", profile),
         ("Allocated RAM", "Not set".to_string()),
     ];
