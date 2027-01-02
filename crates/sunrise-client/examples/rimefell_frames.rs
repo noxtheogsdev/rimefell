@@ -23,8 +23,9 @@ use crate::ha_launcher::rimefell_design::{self as d, SafeArea};
 use sunrise_client_lib::font::Patch;
 use crate::ha_launcher::rimefell_ui::{self, Act, View};
 
-// Re-rendered for the morning set: same renderer, one frame per page the report names.
+// Re-rendered for the plate-aware layout: same renderer, one frame per page the report names.
 // Rendered on the head the morning build comes from, with the shim answering the version.
+// A commit here is also what fires frames-render, now that the workflow watches app source.
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn main() -> Result<()> {
