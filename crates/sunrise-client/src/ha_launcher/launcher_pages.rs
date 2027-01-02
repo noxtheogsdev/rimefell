@@ -1554,11 +1554,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
 
         // ---- Rimefell shell ----
         // The twelve-page shell draws instead of the client's own pages when this is true, and the
-        // client's own pages draw as they originally did when it is false. It is false: the user
-        // asked for the plain original launcher. Everything the shell needs is still in the tree
-        // (rimefell_ui.rs, rimefell_design.rs, the tag rimefell-design-mock-2027-01-02), so this
-        // one line brings it back.
-        const RIMEFELL_SHELL: bool = false;
+        // client's own pages draw as they originally did when it is false.
+        //
+        // It was false, which is why 0.2.14 shipped the original launcher: every screen drawn from
+        // rimefell_ui.rs was in the build but never reached, because this one flag sent the draw to
+        // the client's own pages in every state. That is the whole cause of the old home screen
+        // appearing on the phone. The home screen the user approved is the shell, so it is on.
+        const RIMEFELL_SHELL: bool = true;
         let overlays_up = has_any_modal
             || self.diagnostics_modal_open
             || self.catalog.busy()
