@@ -16,6 +16,11 @@ use super::*;
 // `super::*` is the launcher module, which does not re-export the client's drawing types;
 // the screens are drawn with the same `Ui` and faces as the rest of the launcher.
 use crate::ha_launcher::client::ui_theme::{Face, Ui, color};
+// The real skin face is drawn by the launcher's own skin lookup, which is part of the Android
+// launcher. The frame renderer builds this same file off Android, where that module does not
+// exist, so the head has a host build that draws the tile without the face.
+#[cfg(target_os = "android")]
+use super::skin_head::AvatarHead;
 
 /// One rail destination: its name, its glyph, and what sits behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -868,7 +873,7 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         let name = view.account.trim();
         let inner = f.len(6.0);
         if !name.is_empty() {
-            ui.avatar_head_2d(rect[0] + inner, rect[1] + inner, rect[2] - inner * 2.0, name);
+            head(ui, rect[0] + inner, rect[1] + inner, rect[2] - inner * 2.0, name);
         }
         if !name.is_empty() {
             let dot = f.len(4.5);
@@ -1852,7 +1857,7 @@ fn draw_profile(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         use crate::ha_launcher::skin_head::AvatarHead as _;
         let name = view.account.trim();
         if !name.is_empty() {
-            ui.avatar_head_2d(ax, ay, side, name);
+            head(ui, ax, ay, side, name);
         }
     }
     text(ui, f, Face::SemiBold, f.len(49.4), ax + side + f.wid(22.0), r[1] + f.len(90.0),
@@ -2538,6 +2543,23 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
             ui.border(cx - s * 0.8, cy - s * 0.8, s * 1.6, s * 1.6, s * 0.8, color);
             ui.fill(cx - t / 2.0, cy - t / 2.0, t, t, color);
         }
+    }
+}
+
+/// The account's head: the real 8x8 skin face on the phone, a plain tile where that lookup is not
+/// compiled in (the frame renderer's host build). One shape either way, so a screen never changes
+/// layout between the app and its render.
+fn head(ui: &mut Ui, x: f32, y: f32, size: f32, name: &str) {
+    #[cfg(target_os = "android")]
+    {
+        ui.avatar_head_2d(x, y, size, name);
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = name;
+        let radius = size * 0.30;
+        ui.rounded(x, y, size, size, radius, paint(d::H2_FIELD));
+        ui.border(x, y, size, size, radius, paint_a(d::TEXT, 0.10));
     }
 }
 
