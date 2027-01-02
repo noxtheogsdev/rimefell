@@ -3,11 +3,15 @@ name: frames-render
 # touching the APK build. The android workflow's frames job does the same thing beside the APK; this
 # one exists so the frames can be re-rendered on their own when the APK build is busy.
 #
-# Triggered by a change to the renderer itself.
+# Triggered by any change to the screens' source, not just the renderer: the frames exist so a
+# layout change can be looked at, and a filter that only watched the renderer left every app-source
+# commit unrendered, which is exactly the commit somebody needs to see.
 on:
   push:
     branches: [rimefell-port]
-    paths: ['crates/sunrise-client/examples/rimefell_frames.rs']
+    paths:
+      - 'crates/sunrise-client/src/**'
+      - 'crates/sunrise-client/examples/**'
 permissions:
   contents: write
 concurrency:
