@@ -78,6 +78,7 @@ jobs:
           NAME=$(basename "$APK")
           SIZE=$(stat -c %s "$APK")
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          echo "artifact: $APK ($SIZE bytes, sha256 $SHA)"
           echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
           echo "APK_SHA=$SHA" >> "$GITHUB_ENV"
 
@@ -155,7 +156,14 @@ jobs:
             echo "No version on this run: nothing to publish."
             exit 0
           fi
-          APK=$(ls apk/rimefell-*.apk | head -1)
+          # Absolute, because the copy below happens after cd into the clone. If the artifact did
+          # not arrive, say what was looked for instead of letting cp report a bare missing file.
+          APK=$(ls "$PWD"/apk/rimefell-*.apk 2>/dev/null | head -1 || true)
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "::error::no APK in the downloaded artifact: looked for $PWD/apk/rimefell-*.apk and found:"
+            ls -la "$PWD/apk" || true
+            exit 1
+          fi
           NAME=$(basename "$APK")
           SIZE=$(stat -c %s "$APK")
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
@@ -180,8 +188,15 @@ jobs:
           git add -A
           git commit -q -m "Publish $NAME ($SIZE bytes, sha256 $SHA)"
           git push -q origin gh-pages
+          COMMIT=$(git rev-parse HEAD)
+          URL="https://noxtheogsdev.github.io/rimefell/$VERSION/$NAME"
+          echo "pushed $COMMIT to gh-pages"
+          echo "url: $URL"
+          echo "PUBLISHED_URL=$URL" >> "$GITHUB_ENV"
           {
-            echo "### Published: https://noxtheogsdev.github.io/rimefell/$VERSION/$NAME"
+            echo "### Published: $URL"
+            echo
+            echo "gh-pages commit: $COMMIT"
             echo
             echo "| file | size (bytes) | sha256 |"
             echo "| --- | --- | --- |"
