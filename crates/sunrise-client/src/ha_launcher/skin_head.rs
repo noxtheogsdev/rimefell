@@ -238,36 +238,9 @@ impl AvatarHead for crate::ha_launcher::client::ui_theme::Ui<'_> {
                     }
                 }
             }
-        } else {
-            const HAIR: u32 = 0x3B2A1B;
-            const SKIN: u32 = 0xC68E5E;
-            const EYE: u32 = 0xF4F4F4;
-            const IRIS: u32 = 0x4E6E9E;
-            const NOSE: u32 = 0xA87548;
-            const MOUTH: u32 = 0x6B4A32;
-            const BEARD: u32 = 0x2E2117;
-            const FACE: [[u32; 8]; 8] = [
-                [HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR],
-                [HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR],
-                [HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR, HAIR],
-                [HAIR, SKIN, SKIN, SKIN, SKIN, SKIN, SKIN, HAIR],
-                [SKIN, EYE, IRIS, SKIN, SKIN, IRIS, EYE, SKIN],
-                [SKIN, SKIN, SKIN, NOSE, NOSE, SKIN, SKIN, SKIN],
-                [SKIN, MOUTH, MOUTH, MOUTH, MOUTH, MOUTH, MOUTH, SKIN],
-                [SKIN, BEARD, BEARD, BEARD, BEARD, BEARD, BEARD, SKIN],
-            ];
-            for (row, pixels) in FACE.iter().enumerate() {
-                for (col, tone) in pixels.iter().enumerate() {
-                    self.fill(
-                        x + inset + col as f32 * pw,
-                        y + inset + row as f32 * pw,
-                        pw + 0.4,
-                        pw + 0.4,
-                        color::hex(*tone, 255),
-                    );
-                }
-            }
         }
+        // No drawn face while the lookup has not answered: a made-up head would be a picture of a
+        // skin the player does not wear, and the rule is blank until the real one is known.
         self.border(x, y, size, size, radius, theme.border_strong);
     }
 }

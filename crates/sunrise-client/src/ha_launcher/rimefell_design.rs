@@ -18,7 +18,9 @@ pub const DESIGN_W: f32 = 2400.;
 pub const DESIGN_H: f32 = 1080.;
 
 /// Chrome.
-pub const RAIL_W: f32 = 187.;
+/// The rail ends before the content box starts: the approved screen puts search, hero, chips and
+/// panels at x = 174, so a rail as wide as the old 187 had them intruding into it.
+pub const RAIL_W: f32 = 160.;
 pub const TOP_H: f32 = 88.;
 pub const LEFT: f32 = 210.;
 pub const RIGHT: f32 = 2360.;
