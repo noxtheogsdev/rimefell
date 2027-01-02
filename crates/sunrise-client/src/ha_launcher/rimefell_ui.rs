@@ -368,7 +368,7 @@ fn list_offset(page: usize, rows: usize, f: &Frame) -> f32 {
 fn list_plate(ui: &mut Ui, f: &Frame, rows: usize) -> [f32; 4] {
     let h = ROW_H * rows as f32;
     let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, h);
-    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::H2_PANEL));
     ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
     r
 }
@@ -415,13 +415,10 @@ struct Frame {
 
 impl Frame {
     fn new(w: f32, h: f32, safe: d::SafeArea, density: f32) -> Self {
-        // The frame is what the safe area leaves, letterboxed inside it: a 16:9 design on a 20:9
-        // phone fills the height and bars the two sides. The system's own bars are taken off first,
-        // so nothing the shell draws runs under the status bar or the gesture bar, and the design's
-        // letterbox stays centred in what remains.
-        let (cx, cy) = (safe.left, safe.top);
-        let cw = (w - safe.left - safe.right).max(1.0);
-        let ch = (h - safe.top - safe.bottom).max(1.0);
+        // The frame fills the surface: the design is the same shape as the phone, so there are no
+        // letterbox bars at all. Taking the safe insets off the scale first (which is what this did)
+        // shrank the frame and brought the bars straight back.
+        let (cx, cy, cw, ch) = (0.0, 0.0, w, h);
         // One uniform scale, letterboxed and centred in what the safe area leaves. Stretching the
         // two axes independently (sx = cw/2400, sy = ch/1080) kept landscape phones full but
         // squeezed every width while keeping type at full height on anything far from 20:9, and
@@ -430,8 +427,11 @@ impl Frame {
         // inside the surface and stays centred. Hit rectangles come from this same frame, so what is
         // drawn and what is tappable stay aligned.
         let s = ((cw / d::DESIGN_W).min(ch / d::DESIGN_H) * ui_scale()).max(0.02);
-        let ox = cx + (cw - d::DESIGN_W * s) * 0.5;
-        let oy = cy + (ch - d::DESIGN_H * s) * 0.5;
+        // Keeping the interface off the system bars without giving up the full screen: the design's
+        // own margins absorb the insets, and where an inset is bigger on one side the whole frame
+        // shifts that way instead of shrinking, so the screen stays full edge to edge.
+        let ox = cx + (cw - d::DESIGN_W * s) * 0.5 + (safe.left - safe.right) * 0.5;
+        let oy = cy + (ch - d::DESIGN_H * s) * 0.5 + (safe.top - safe.bottom) * 0.5;
         Self { s, ox, oy, density: density.max(0.5) }
     }
 
@@ -605,8 +605,11 @@ thread_local! {
 
 /// Sets the launcher's UI scale from its saved percentage, clamped to what stays usable on a phone.
 pub fn set_ui_scale(percent: u32) {
-    let clamped = percent.clamp(75, 150) as f32 / 100.0;
-    UI_SCALE.with(|s| s.set(clamped));
+    // 0 is the launcher's "Auto (Phone DPI)" setting, and Auto means the design at its own size.
+    // Clamping it up to 75% shrank the whole interface to three quarters of the screen and left
+    // black bars down both sides, which is exactly what the phone showed.
+    let scale = if percent == 0 { 1.0 } else { percent.clamp(75, 150) as f32 / 100.0 };
+    UI_SCALE.with(|s| s.set(scale));
 }
 
 fn ui_scale() -> f32 {
@@ -739,7 +742,10 @@ fn toast(ui: &mut Ui, f: &Frame, message: &str) {
     let th = f.len(46.0);
     let pad = f.wid(22.0);
     let left = f.x(d::LEFT) + (f.wid(d::RIGHT - d::LEFT) - tw) / 2.0 - pad;
-    let top = f.y(d::DESIGN_H) - th - f.len(16.0);
+    // Above the footer links, not on top of them: the status line used to land on News/Discord/GitHub
+    // on every page that has the footer. It sits in the band between the last row of a settings card
+    // and the footer.
+    let top = f.y(d::DESIGN_H - 162.0);
     ui.rounded(left, top, tw + pad * 2.0, th, th / 2.0, rgba(0x0A1018, 0.94));
     ui.border(left, top, tw + pad * 2.0, th, th / 2.0, paint_a(d::TEXT, d::HAIRLINE));
     text(ui, f, Face::Regular, size, left + pad, top + th / 2.0 + f.len(6.0), paint(d::TEXT), &shown);
@@ -878,10 +884,15 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
     let size = f.len(d::T_NAV * TYPE_BOOST);
     let lead = "All Systems Go, ";
     let w0 = text(ui, f, Face::Regular, size, f.x(d::LEFT), base, paint_a(d::TEXT, d::TEXT_DIM), lead);
-    let w1 = text(ui, f, Face::Medium, size, f.x(d::LEFT) + w0, base, paint(d::TEXT), view.account);
+    // With no account the line read "All Systems Go, " and then a crown glyph the face does not
+    // carry, which came out as a broken box. It says who is signed in, or that nobody is.
+    let who = if view.account.trim().is_empty() { "not signed in" } else { view.account };
+    let w1 = text(ui, f, Face::Medium, size, f.x(d::LEFT) + w0, base, paint(d::TEXT), who);
     // The owner's crown, then the account chevron.
     let cx = f.x(d::LEFT) + w0 + w1 + f.wid(14.0);
-    crown(ui, f, cx, base - f.len(7.0), paint(d::CROWN));
+    if !view.account.trim().is_empty() {
+        crown(ui, f, cx, base - f.len(7.0), paint(d::CROWN));
+    }
     chevron_down(ui, f, cx + f.wid(20.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
 
     // The population the server list last reported. Nothing has reported yet, so the readout and
@@ -913,9 +924,9 @@ impl HomeData {
     fn read(view: &View<'_>) -> Self {
         let (instances, _mods) = lists();
         Self {
-            // The launcher has no version of its own to report, and reading one out of a news
-            // headline would be a real value from an unrelated source. It says Unknown instead.
-            version: "Unknown".to_string(),
+            // The game version this build runs, from the one place the launcher states it. It used
+            // to say Unknown while the launcher knew perfectly well which version it targets.
+            version: crate::ha_launcher::browser::GAME.to_string(),
             profiles: instances
                 .iter()
                 .map(|r| (r.name.clone(), r.note.clone(), r.tint))
@@ -968,8 +979,12 @@ fn home_search(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let typed = view.query.trim();
     let base = r[1] + r[3] * 0.5 + f.len(7.0);
     if typed.is_empty() {
+        // The placeholder ran past the field's right edge and was cut mid-word. It is now short
+        // enough for the field, and fitted so it can never be cut whatever the width.
+        let hint = ui.fit_text(Face::Regular, f.len(19.0), "Search profiles, mods, servers",
+            r[2] - f.wid(110.0));
         text(ui, f, Face::Regular, f.len(19.0), r[0] + f.wid(66.0), base,
-            paint_a(d::TEXT, 0.45), "Search for profiles, mods, or servers...");
+            paint_a(d::TEXT, 0.45), &hint);
     } else {
         let fitted = ui.fit_text(Face::Regular, f.len(19.0), typed, r[2] - f.wid(130.0));
         text(ui, f, Face::Regular, f.len(19.0), r[0] + f.wid(66.0), base, paint(d::TEXT), &fitted);
@@ -1626,10 +1641,12 @@ fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str) 
         let bh = f.len(80.0);
         let bx = f.x(d::RIGHT) - bw;
         let by = f.y(140.0);
-        ui.rounded(bx, by, bw, bh, f.len(12.0), paint_a(d::ACCENT, d::ACCENT_WASH));
-        ui.border(bx, by, bw, bh, f.len(12.0), paint(d::ACCENT));
+        // The shell's violet, not the design's lime accent: on the phone the Back button came out
+        // olive green, which is not a colour the approved screen has anywhere.
+        ui.rounded(bx, by, bw, bh, f.len(12.0), paint_a(d::H2_VIOLET, 0.22));
+        ui.border(bx, by, bw, bh, f.len(12.0), paint(d::H2_VIOLET));
         let lw = ui.measure(Face::Medium, f.len(34.2), action);
-        text(ui, f, Face::Medium, f.len(34.2), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0), paint(d::ACCENT), action);
+        text(ui, f, Face::Medium, f.len(34.2), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0), paint(d::TEXT), action);
         return Some([bx, by, bw, bh]);
     }
     None
@@ -1639,7 +1656,9 @@ fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str) 
 fn rows_plate(ui: &mut Ui, f: &Frame, count: usize) -> [f32; 4] {
     let h = ROW_H * count as f32;
     let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, h);
-    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
+    // The shell's own panel, not the old launcher's steel-blue card: on the phone every row of a
+    // list came out as a bright blue slab that is nowhere in the approved palette.
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::H2_PANEL));
     ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
     for i in 1..count {
         let y = f.y(ROW_TOP + ROW_H * i as f32);
@@ -1921,15 +1940,28 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             hit(hits, rect, Act::SettingsBack);
         }
         let rows = settings_rows(open - 1);
+        // Six rows at the list height ran past the bottom of the screen and under the footer links.
+        // A settings row carries a title and a note, so it has its own, shorter height, and the six
+        // of them end well above the footer.
+        const SETTING_ROW: f32 = 104.0;
         if rows.is_empty() {
             empty_state(ui, f, "Nothing here yet", "This card has no settings in this build.");
         } else {
-            rows_plate(ui, f, rows.len());
-            for (i, (title, row_note, _)) in rows.iter().enumerate() {
-                let r = row_rect(f, i);
-                text(ui, f, Face::Medium, f.len(38.0), r[0] + f.wid(26.0), r[1] + f.len(34.0),
+            let shown = rows.len().min(6);
+            let plate = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, SETTING_ROW * shown as f32);
+            ui.rounded(plate[0], plate[1], plate[2], plate[3], f.len(18.0), paint(d::H2_PANEL));
+            ui.border(plate[0], plate[1], plate[2], plate[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
+            for i in 1..shown {
+                let y = f.y(ROW_TOP + SETTING_ROW * i as f32);
+                ui.fill(plate[0] + f.wid(24.0), y, plate[2] - f.wid(48.0), f.rule(), paint_a(d::TEXT, 0.07));
+            }
+            for (i, (title, row_note, _)) in rows.iter().take(shown).enumerate() {
+                let r = f.rect(d::LEFT, ROW_TOP + SETTING_ROW * i as f32, d::RIGHT - d::LEFT, SETTING_ROW);
+                // The note sat on its own title: the two lines were 23 units apart with a 38-unit
+                // title. The title is now the row's first line and the note has its own band.
+                text(ui, f, Face::Medium, f.len(32.0), r[0] + f.wid(26.0), r[1] + f.len(42.0),
                     paint(d::TEXT), title);
-                text(ui, f, Face::Regular, f.len(28.5), r[0] + f.wid(26.0), r[1] + f.len(57.0),
+                text(ui, f, Face::Regular, f.len(24.0), r[0] + f.wid(26.0), r[1] + f.len(74.0),
                     paint_a(d::TEXT, d::TEXT_FAINT), row_note);
                 chevron_right(ui, f, r[0] + r[2] - f.wid(30.0), r[1] + r[3] / 2.0,
                     paint_a(d::TEXT, d::TEXT_DIM));
@@ -1972,17 +2004,21 @@ fn footer_buttons(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let buttons = ["News", "Discord", "GitHub"];
     let mut bx = f.x(d::RIGHT);
     for (i, label) in buttons.iter().enumerate().rev() {
-        let bw = f.wid(96.0);
-        let bh = f.len(40.0);
+        // The label was drawn at nearly twice the width of the box it sat in, so the three ran into
+        // each other and read as one word. The box now fits its own label, and the type is the
+        // footer's own size rather than the page heading's.
+        let size = f.len(26.0);
+        let bw = ui.measure(Face::Medium, size, label) + f.wid(56.0);
+        let bh = f.len(56.0);
         bx -= bw;
-        let by = f.y(d::DESIGN_H - 64.0 + 12.0);
+        let by = f.y(d::DESIGN_H - 96.0);
         ui.rounded(bx, by, bw, bh, f.len(12.0), paint_a(d::TEXT, d::TILE_FILL));
         ui.border(bx, by, bw, bh, f.len(12.0), paint_a(d::TEXT, d::TILE_LINE));
-        let lw = ui.measure(Face::Medium, f.len(32.3), label);
-        text(ui, f, Face::Medium, f.len(32.3), bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0),
+        let lw = ui.measure(Face::Medium, size, label);
+        text(ui, f, Face::Medium, size, bx + (bw - lw) / 2.0, by + bh / 2.0 + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), label);
         hit(hits, [bx, by, bw, bh], Act::Footer(i));
-        bx -= f.wid(10.0);
+        bx -= f.wid(14.0);
     }
 }
 

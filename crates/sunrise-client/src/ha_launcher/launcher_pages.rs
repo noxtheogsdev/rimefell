@@ -1758,7 +1758,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             let profile_label = {
                 let custom = self.catalog.config.custom_profile_name.trim();
                 if custom.is_empty() {
-                    format!("Profile {}", self.catalog.config.profile + 1)
+                    // Profile 0 is the game folder itself, and the launcher calls it Default
+                    // everywhere else. The chip said "Profile 1", which names a profile the board
+                    // does not have.
+                    if self.catalog.config.profile == 0 {
+                        "Default".to_string()
+                    } else {
+                        format!("Profile {}", self.catalog.config.profile + 1)
+                    }
                 } else {
                     custom.to_owned()
                 }
