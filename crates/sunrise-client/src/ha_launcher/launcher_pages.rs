@@ -6904,6 +6904,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.catalog.query.clear();
                         self.catalog.editing = None;
                     }
+                    // A chip's head opens or closes its list.
+                    Act::Chip(index) => crate::ha_launcher::rimefell_ui::toggle_chip(index),
+                    // The page heading's action button runs the page's own action.
+                    Act::PageAction => self.action(events)?,
                     // A row picked in a chip's list: the profile chip switches the profile, the
                     // other two have nothing to switch and only close.
                     Act::ChipPick(chip, row) => {
