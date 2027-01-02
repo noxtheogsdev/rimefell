@@ -465,6 +465,12 @@ pub enum Act {
     Banner,
     /// One of the card's social tiles, by index.
     Social(usize),
+    /// The search field across the top of the home screen.
+    SearchField,
+    /// One of the home screen's three chips, by index.
+    Chip(usize),
+    /// A profile row's Play pill in the Popular Profiles panel, by index.
+    ProfilePlay(usize),
 }
 
 /// One drawn control: where it is, in the client's dp, and what it does.
@@ -529,7 +535,7 @@ pub fn draw(ui: &mut Ui, w: f32, h: f32, safe: d::SafeArea, view: &View<'_>) -> 
     background(ui, w, h);
 
     let mut hits = Vec::new();
-    draw_rail(ui, &f, view.active, &mut hits);
+    draw_rail(ui, &f, view, &mut hits);
     draw_top_bar(ui, &f, view);
     match view.active {
         0 => draw_home(ui, &f, view, &mut hits),
@@ -632,23 +638,55 @@ fn glow(ui: &mut Ui, f: &Frame) {
 // ---------------------------------------------------------------------------------------------
 // Chrome
 
-fn draw_rail(ui: &mut Ui, f: &Frame, active: usize, hits: &mut Vec<Hit>) {
+/// The six rail items the approved screen draws, as indices into [`RAIL`]. The app's rail has more
+/// destinations than the board shows; these six are the ones on it, in its order.
+const HOME_RAIL: [usize; 6] = [0, 2, 8, 3, 10, 1];
+
+fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let rail = f.rect(0.0, 0.0, d::RAIL_W, d::DESIGN_H);
     ui.fill(rail[0], rail[1], rail[2], rail[3], paint(d::RAIL));
 
-    for (i, item) in RAIL.iter().enumerate() {
-        let top = 116.0 + i as f32 * 78.0;
-        let rect = f.rect(24.0, top, 140.0, 78.0);
-        if i == active {
-            ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::ACCENT, d::ACCENT_WASH));
-            ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint(d::ACCENT));
+    // The mark at the head of the rail.
+    let mw = f.wid(34.0);
+    let mx = f.x(d::H2_RAIL_X) + (f.wid(d::H2_RAIL_ICON) - mw) * 0.5;
+    let my = f.y(46.0);
+    let ink = paint(d::H2_VIOLET);
+    segment(ui, mx + mw * 0.5, my + f.len(4.0), mx + mw * 0.5, my + f.len(38.0), f.len(3.0), ink);
+    for i in 0..4 {
+        let y = my + f.len(6.0) + i as f32 * f.len(7.0);
+        let half = mw * (0.5 - i as f32 * 0.1);
+        segment(ui, mx + mw * 0.5 - half, y, mx + mw * 0.5 + half, y + f.len(4.0), f.len(2.4), ink);
+    }
+
+    for (slot, index) in HOME_RAIL.iter().enumerate() {
+        let item = &RAIL[*index];
+        let top = d::H2_RAIL_FIRST + slot as f32 * d::H2_RAIL_STEP;
+        let rect = f.rect(d::H2_RAIL_X, top, d::H2_RAIL_ICON, d::H2_RAIL_ICON + 7.0);
+        let on = *index == view.active;
+        if on {
+            ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint(d::H2_VIOLET_DIM));
+            ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::H2_VIOLET, 0.9));
         }
-        let ink = if i == active { paint(d::ACCENT) } else { paint_a(d::TEXT, d::ICON) };
-        glyph(ui, f, item.glyph, f.x(d::RAIL_W / 2.0), f.y(top + 39.0), f.len(59.0), ink);
-        // Twelve items sit 60 design px apart, which is about 24 dp on a phone: less than a 48-dp
-        // floor, so the target is capped at the gap and the rail's own width rather than letting
-        // neighbours swallow each other's taps.
-        hit_capped(hits, rect, Act::Rail(i), f.wid(d::RAIL_W), f.len(78.0));
+        let ink = if on { paint(d::TEXT) } else { paint_a(d::TEXT, 0.55) };
+        glyph(ui, f, item.glyph, rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5, f.len(26.0), ink);
+        hit_capped(hits, rect, Act::Rail(*index), f.wid(d::RAIL_W), f.len(d::H2_RAIL_STEP));
+    }
+
+    // The account tile at the foot of the rail, with the player's own head.
+    {
+        use crate::ha_launcher::skin_head::AvatarHead as _;
+        let rect = f.rect(d::H2_RAIL_X, d::H2_AVATAR_Y, d::H2_RAIL_ICON, d::H2_RAIL_ICON);
+        ui.rounded(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::TEXT, 0.06));
+        ui.border(rect[0], rect[1], rect[2], rect[3], f.len(14.0), paint_a(d::TEXT, 0.08));
+        let name = view.account.trim();
+        let inner = f.len(6.0);
+        if !name.is_empty() {
+            ui.avatar_head_2d(rect[0] + inner, rect[1] + inner, rect[2] - inner * 2.0, name);
+        }
+        let dot = f.len(4.5);
+        ui.rounded(rect[0] + rect[2] - dot * 2.4, rect[1] + rect[3] - dot * 2.4, dot * 2.0, dot * 2.0,
+            dot, paint(d::H2_GREEN));
+        hit(hits, rect, Act::Rail(8));
     }
 }
 
@@ -679,17 +717,285 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
 // Home
 
 fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    // No news feed means no news shelf: the hero and the server panel take the height back, so the
-    // page reads as a composed page rather than a labelled hole.
-    let has_news = !news_items().is_empty();
-    if has_news {
-        hero(ui, f, view, hits);
-        profile_card(ui, f, view, hits);
-        news(ui, f, view, hits);
-    } else {
-        hero_tall(ui, f, view, hits);
-        profile_card(ui, f, view, hits);
+    // The approved home screen: search, hero, three chips and Play, then the news and profiles
+    // panels. Every block is placed from the frozen board's own coordinates.
+    home_search(ui, f, hits);
+    home_hero(ui, f, view, hits);
+    home_chips(ui, f, hits);
+    home_news(ui, f, hits);
+    home_profiles(ui, f, hits);
+}
+
+/// The one line of promo copy on the hero. It is the board's own line, kept in one place so it is
+/// not scattered through the drawing code.
+const HERO_SUB: [&str; 2] = [
+    "The ultimate Minecraft launcher",
+    "for a better gaming experience.",
+];
+
+/// The newest news item's version, when the feed names one. The launcher has no version of its own
+/// to report, so this reads the version out of the real headline rather than inventing a number.
+fn latest_version() -> Option<String> {
+    let items = news_items();
+    let title = items.first()?.0.clone();
+    let token = title
+        .split(|c: char| c.is_whitespace() || c == ':' || c == ',')
+        .find(|t| {
+            let mut parts = t.split('.');
+            let first = parts.next().unwrap_or("");
+            first.len() <= 2 && first.chars().all(|c| c.is_ascii_digit())
+                && parts.clone().count() >= 1
+                && parts.all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+        })?;
+    Some(token.trim_matches(|c: char| !c.is_ascii_digit() && c != '.').to_string())
+}
+
+fn home_search(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    let r = f.rect(d::H2_SEARCH[0], d::H2_SEARCH[1], d::H2_SEARCH[2], d::H2_SEARCH[3]);
+    let rad = f.len(d::H2_SEARCH[3] * 0.5);
+    ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
+    ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
+    magnifier(ui, f, r[0] + f.wid(36.0), r[1] + r[3] * 0.5, f.len(13.0), paint_a(d::TEXT, 0.5));
+    text(ui, f, Face::Regular, f.len(19.0), r[0] + f.wid(66.0), r[1] + r[3] * 0.5 + f.len(7.0),
+        paint_a(d::TEXT, 0.45), "Search for profiles, mods, or servers...");
+    hit(hits, r, Act::SearchField);
+}
+
+fn home_hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
+    let r = f.rect(d::H2_HERO[0], d::H2_HERO[1], d::H2_HERO[2], d::H2_HERO[3]);
+    let rad = f.len(d::H2_R);
+    ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
+
+    // The art: the shipped card picture over the right of the block, with its left edge taken down to
+    // the plate so the seam is a fade rather than a cut. The board used a purpose-built wide version
+    // of this art; the app has the 16:9 card, so it is cropped to cover the block.
+    let art_x = r[0] + r[2] * 0.28;
+    let _ = crate::ha_launcher::launcher::pages::paint_card(
+        ui, "card", art_x, r[1], r[2] * 0.72, r[3], 0.5, 0.5, rad, 0.92, 0.0,
+    );
+
+    // Welcome to / RimeFell, on the plate.
+    let tx = r[0] + f.wid(58.0);
+    text(ui, f, Face::Regular, f.len(26.0), tx, r[1] + f.len(96.0), paint_a(d::TEXT, 0.85), "Welcome to");
+    text(ui, f, Face::SemiBold, f.len(84.0), tx, r[1] + f.len(196.0), paint(d::TEXT), "RimeFell");
+    for (i, line) in HERO_SUB.iter().enumerate() {
+        text(ui, f, Face::Regular, f.len(22.0), tx, r[1] + f.len(240.0) + i as f32 * f.len(32.0),
+            paint_a(d::TEXT, 0.62), line);
     }
+
+    // The hero's own Play button.
+    let bw = f.wid(278.0);
+    let bh = f.len(75.0);
+    let by = r[1] + r[3] - f.len(52.0) - bh;
+    ui.rounded(tx, by, bw, bh, f.len(14.0), paint(d::H2_VIOLET));
+    play_glyph(ui, tx + f.wid(30.0), by + bh * 0.5, f.len(11.0), paint(d::TEXT));
+    text(ui, f, Face::Medium, f.len(24.0), tx + f.wid(54.0), by + bh * 0.5 + f.len(8.0),
+        paint(d::TEXT), "Play Minecraft");
+    hit(hits, [tx, by, bw, bh], Act::Launch);
+
+    // The Online pill and the version chip, inside the hero's top-right corner.
+    let pill_w = f.wid(120.0);
+    let pill_h = f.len(38.0);
+    let pill_x = r[0] + r[2] - f.wid(58.0) - pill_w;
+    let pill_y = r[1] + f.len(24.0);
+    ui.rounded(pill_x, pill_y, pill_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
+    let dot = f.len(5.0);
+    ui.rounded(pill_x + f.wid(18.0), pill_y + pill_h * 0.5 - dot, dot * 2.0, dot * 2.0, dot, paint(d::H2_GREEN));
+    text(ui, f, Face::Regular, f.len(16.0), pill_x + f.wid(34.0), pill_y + pill_h * 0.5 + f.len(6.0),
+        paint_a(d::TEXT, 0.8), "Online");
+
+    let chip_w = f.wid(140.0);
+    let chip_x = pill_x - f.wid(14.0) - chip_w;
+    ui.rounded(chip_x, pill_y, chip_w, pill_h, pill_h * 0.5, paint_a(d::TEXT, 0.06));
+    let version = latest_version().unwrap_or_else(|| "—".to_string());
+    text(ui, f, Face::Medium, f.len(16.0), chip_x + f.wid(20.0), pill_y + pill_h * 0.5 + f.len(6.0),
+        paint_a(d::TEXT, 0.85), &version);
+    chevron_down(ui, f, chip_x + chip_w - f.wid(30.0), pill_y + pill_h * 0.5 - f.len(7.0), paint_a(d::TEXT, 0.6));
+    let _ = view;
+}
+
+fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    let (inst_name, _note, _mods) = {
+        let (instances, mods) = lists();
+        match instances.first() {
+            Some(row) => (row.name.clone(), row.note.clone(), mods.len()),
+            None => (String::new(), String::new(), mods.len()),
+        }
+    };
+    let profile = if inst_name.is_empty() { "No profile".to_string() } else { inst_name };
+    let version = latest_version().unwrap_or_else(|| "—".to_string());
+    // The RAM figure the board shows has no source in the launcher: nothing here allocates memory, so
+    // the chip says so instead of printing a number that is not true.
+    let chips: [(&str, String); 3] = [
+        ("Latest Version", version),
+        ("Current Profile", profile),
+        ("Allocated RAM", "Not set".to_string()),
+    ];
+    for (i, (label, value)) in chips.iter().enumerate() {
+        let x = d::H2_CHIP_W.mul_add(i as f32, d::H2_CHIP_GAP.mul_add(i as f32, 174.0));
+        let r = f.rect(x, d::H2_CHIP_Y, d::H2_CHIP_W, d::H2_CHIP_H);
+        let rad = f.len(18.0);
+        ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
+        ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
+        // The chip's mark.
+        let mark = f.len(46.0);
+        let mx = r[0] + f.wid(30.0);
+        let my = r[1] + (r[3] - mark) * 0.5;
+        ui.rounded(mx, my, mark, mark, f.len(12.0), paint_a(d::H2_VIOLET, 0.22));
+        chip_mark(ui, f, i, mx + mark * 0.5, my + mark * 0.5, f.len(11.0), paint(d::TEXT));
+        let lx = mx + mark + f.wid(18.0);
+        text(ui, f, Face::Regular, f.len(15.0), lx, r[1] + f.len(40.0), paint_a(d::TEXT, 0.5), label);
+        let value_fit = ui.fit_text(Face::SemiBold, f.len(24.0), value, r[2] - (lx - r[0]) - f.wid(70.0));
+        text(ui, f, Face::SemiBold, f.len(24.0), lx, r[1] + f.len(78.0), paint(d::TEXT), &value_fit);
+        chevron_down(ui, f, r[0] + r[2] - f.wid(46.0), r[1] + r[3] * 0.5 - f.len(7.0), paint_a(d::TEXT, 0.55));
+        hit(hits, r, Act::Chip(i));
+    }
+    // The wide Play button that closes the row.
+    let px = 174.0 + 3.0 * (d::H2_CHIP_W + d::H2_CHIP_GAP);
+    let r = f.rect(px, d::H2_CHIP_Y, d::H2_PLAY_W, d::H2_CHIP_H);
+    ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::H2_VIOLET));
+    let label = "Play";
+    let lw = ui.measure(Face::SemiBold, f.len(26.0), label);
+    let group = lw + f.wid(26.0);
+    play_glyph(ui, r[0] + (r[2] - group) * 0.5 + f.wid(4.0), r[1] + r[3] * 0.5, f.len(11.0), paint(d::TEXT));
+    text(ui, f, Face::SemiBold, f.len(26.0), r[0] + (r[2] - group) * 0.5 + f.wid(26.0),
+        r[1] + r[3] * 0.5 + f.len(9.0), paint(d::TEXT), label);
+    hit(hits, r, Act::Launch);
+}
+
+fn home_news(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    let r = f.rect(174.0, d::H2_PANEL_Y, d::H2_NEWS_W, d::H2_PANEL_H);
+    let rad = f.len(d::H2_R);
+    ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
+    ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
+
+    let head_base = r[1] + f.len(42.0);
+    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + f.wid(30.0), head_base, paint(d::TEXT), "Latest News");
+    let all = "View All";
+    let aw = ui.measure(Face::Regular, f.len(16.0), all);
+    let ax = r[0] + r[2] - f.wid(30.0) - aw;
+    text(ui, f, Face::Regular, f.len(16.0), ax, head_base, paint_a(d::H2_VIOLET, 1.0), all);
+    chevron_right(ui, f, ax + aw + f.wid(8.0), head_base - f.len(9.0), paint(d::H2_VIOLET));
+    hit(hits, [ax - f.wid(10.0), head_base - f.len(22.0), aw + f.wid(34.0), f.len(34.0)], Act::NewsAll);
+
+    // The newest real item: its picture if the feed has one, its headline, its summary and its date.
+    let items = news_items();
+    let body_top = r[1] + f.len(66.0);
+    let thumb_w = f.wid(452.0);
+    let thumb_h = r[3] - f.len(66.0) - f.len(24.0);
+    let _ = crate::ha_launcher::launcher::pages::paint_card(
+        ui, "bg-blur", r[0] + f.wid(30.0), body_top, thumb_w, thumb_h, 0.5, 0.5, f.len(14.0), 0.35, 0.35,
+    );
+    let tx = r[0] + f.wid(30.0) + thumb_w + f.wid(30.0);
+    let tw = (r[0] + r[2] - f.wid(30.0) - tx).max(f.wid(120.0));
+    match items.first() {
+        Some((title, summary)) => {
+            let fitted = ui.fit_text(Face::SemiBold, f.len(26.0), title, tw);
+            text(ui, f, Face::SemiBold, f.len(26.0), tx, body_top + f.len(36.0), paint(d::TEXT), &fitted);
+            let mut y = body_top + f.len(76.0);
+            for line in wrap_lines(ui, Face::Regular, f.len(17.0), summary, tw).iter().take(4) {
+                text(ui, f, Face::Regular, f.len(17.0), tx, y, paint_a(d::TEXT, 0.6), line);
+                y += f.len(26.0);
+            }
+            hit(hits, r, Act::News(0));
+        }
+        None => {
+            text(ui, f, Face::Regular, f.len(19.0), tx, body_top + f.len(36.0),
+                paint_a(d::TEXT, 0.5), "No news yet.");
+        }
+    }
+}
+
+fn home_profiles(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+    let x = 174.0 + d::H2_NEWS_W + d::H2_CHIP_GAP;
+    let r = f.rect(x, d::H2_PANEL_Y, d::H2_PROFILES_W, d::H2_PANEL_H);
+    let rad = f.len(d::H2_R);
+    ui.rounded(r[0], r[1], r[2], r[3], rad, paint(d::H2_PANEL));
+    ui.border(r[0], r[1], r[2], r[3], rad, paint_a(d::TEXT, 0.05));
+    text(ui, f, Face::SemiBold, f.len(19.0), r[0] + f.wid(30.0), r[1] + f.len(42.0),
+        paint(d::TEXT), "Popular Profiles");
+
+    // The profiles the launcher really has, in the order it lists them. Nothing is invented: with no
+    // profiles the panel says so.
+    let (instances, _mods) = lists();
+    if instances.is_empty() {
+        text(ui, f, Face::Regular, f.len(18.0), r[0] + f.wid(30.0), r[1] + f.len(96.0),
+            paint_a(d::TEXT, 0.5), "No profiles yet.");
+        return;
+    }
+    let row_h = f.len(74.0);
+    for (i, row) in instances.iter().take(3).enumerate() {
+        let cy = r[1] + f.len(84.0) + i as f32 * row_h;
+        let mark = f.len(38.0);
+        ui.rounded(r[0] + f.wid(30.0), cy, mark, mark, f.len(10.0), paint_a(d::TEXT, 0.07));
+        chip_mark(ui, f, 3, r[0] + f.wid(30.0) + mark * 0.5, cy + mark * 0.5, f.len(9.0), paint_a(d::TEXT, 0.8));
+        let nx = r[0] + f.wid(30.0) + mark + f.wid(16.0);
+        let pill_w = f.wid(86.0);
+        let avail = (r[0] + r[2] - f.wid(30.0) - pill_w - f.wid(16.0) - nx).max(f.wid(60.0));
+        let name = ui.fit_text(Face::Medium, f.len(19.0), &row.name, avail);
+        text(ui, f, Face::Medium, f.len(19.0), nx, cy + f.len(20.0), paint(d::TEXT), &name);
+        let note = ui.fit_text(Face::Regular, f.len(14.0), &row.note, avail);
+        text(ui, f, Face::Regular, f.len(14.0), nx, cy + f.len(42.0), paint_a(d::TEXT, 0.5), &note);
+
+        let ph = f.len(34.0);
+        let px = r[0] + r[2] - f.wid(30.0) - pill_w;
+        let py = cy + (mark - ph) * 0.5;
+        ui.rounded(px, py, pill_w, ph, f.len(10.0), paint(d::H2_VIOLET));
+        play_glyph(ui, px + f.wid(16.0), py + ph * 0.5, f.len(7.0), paint(d::TEXT));
+        text(ui, f, Face::Medium, f.len(14.0), px + f.wid(30.0), py + ph * 0.5 + f.len(5.0),
+            paint(d::TEXT), "Play");
+        hit(hits, [px, py, pill_w, ph], Act::ProfilePlay(i));
+    }
+}
+
+/// The small mark inside a chip or a profile row, drawn as shapes rather than borrowed from the
+/// game's icon set: a version cube, a profile, a memory chip and a stack, one per index.
+fn chip_mark(ui: &mut Ui, f: &Frame, kind: usize, cx: f32, cy: f32, s: f32, color: u32) {
+    match kind {
+        0 => {
+            // A cube: two chevrons and a diamond waist.
+            segment(ui, cx - s, cy - s * 0.35, cx, cy - s, f.len(1.8), color);
+            segment(ui, cx, cy - s, cx + s, cy - s * 0.35, f.len(1.8), color);
+            segment(ui, cx - s, cy + s * 0.35, cx, cy + s, f.len(1.8), color);
+            segment(ui, cx, cy + s, cx + s, cy + s * 0.35, f.len(1.8), color);
+            segment(ui, cx - s, cy - s * 0.35, cx - s, cy + s * 0.35, f.len(1.8), color);
+            segment(ui, cx + s, cy - s * 0.35, cx + s, cy + s * 0.35, f.len(1.8), color);
+        }
+        1 => {
+            let r = s * 0.45;
+            ui.border(cx - r, cy - r, r * 2.0, r * 2.0, r, color);
+            ui.fill(cx - s, cy + s * 0.55, s * 2.0, f.len(2.0), color);
+        }
+        2 => {
+            ui.border(cx - s, cy - s * 0.7, s * 2.0, s * 1.4, f.len(2.0), color);
+            for i in 0..3 {
+                let px = cx - s * 0.5 + i as f32 * s * 0.5;
+                ui.fill(px, cy - s * 1.0, f.len(2.0), s * 0.3, color);
+                ui.fill(px, cy + s * 0.7, f.len(2.0), s * 0.3, color);
+            }
+        }
+        _ => {
+            for i in 0..3 {
+                let y = cy - s * 0.6 + i as f32 * s * 0.6;
+                ui.rounded(cx - s, y, s * 2.0, s * 0.34, s * 0.17, color);
+            }
+        }
+    }
+    let _ = f;
+}
+
+/// The search field's magnifier.
+fn magnifier(ui: &mut Ui, f: &Frame, cx: f32, cy: f32, s: f32, color: u32) {
+    let r = s * 0.62;
+    let steps = 14;
+    let mut prev = (cx + r, cy - r * 0.2);
+    for i in 1..=steps {
+        let a = (i as f32 / steps as f32) * std::f32::consts::TAU;
+        let next = (cx + r * a.cos(), cy - r * 0.2 + r * a.sin());
+        segment(ui, prev.0, prev.1, next.0, next.1, f.len(1.8), color);
+        prev = next;
+    }
+    segment(ui, cx + r * 0.72, cy + r * 0.52, cx + s, cy + s, f.len(1.8), color);
 }
 
 fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {

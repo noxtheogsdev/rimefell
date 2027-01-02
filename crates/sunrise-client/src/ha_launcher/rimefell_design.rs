@@ -18,30 +18,30 @@ pub const DESIGN_W: f32 = 2400.;
 pub const DESIGN_H: f32 = 1080.;
 
 /// Chrome.
-pub const RAIL_W: f32 = 86.;
+pub const RAIL_W: f32 = 187.;
 pub const TOP_H: f32 = 88.;
-pub const LEFT: f32 = 115.;
-pub const RIGHT: f32 = 2371.;
+pub const LEFT: f32 = 210.;
+pub const RIGHT: f32 = 2360.;
 
 /// The hero banner and the right-hand panel share one vertical band.
-pub const HERO_X: f32 = 115.;
-pub const HERO_Y: f32 = 88.;
-pub const HERO_W: f32 = 1672.;
-pub const HERO_H: f32 = 481.;
-pub const HERO_R: f32 = 29.;
-pub const PANEL_X: f32 = 1816.;
-pub const PANEL_Y: f32 = 88.;
+pub const HERO_X: f32 = 210.;
+pub const HERO_Y: f32 = 110.;
+pub const HERO_W: f32 = 1575.;
+pub const HERO_H: f32 = 560.;
+pub const HERO_R: f32 = 40.;
+pub const PANEL_X: f32 = 1805.;
+pub const PANEL_Y: f32 = 110.;
 pub const PANEL_W: f32 = 555.;
-pub const PANEL_H: f32 = 481.;
-pub const PANEL_R: f32 = 18.;
+pub const PANEL_H: f32 = 560.;
+pub const PANEL_R: f32 = 24.;
 
 /// News.
-pub const NEWS_BASELINE: f32 = 612.;
-pub const CARD_Y: f32 = 627.;
-pub const CARD_H: f32 = 148.;
-pub const CARD_W: f32 = 739.;
+pub const NEWS_BASELINE: f32 = 760.;
+pub const CARD_Y: f32 = 790.;
+pub const CARD_H: f32 = 190.;
+pub const CARD_W: f32 = 700.;
 pub const CARD_GAP: f32 = 20.;
-pub const CARD_R: f32 = 16.;
+pub const CARD_R: f32 = 22.;
 pub const CARD_ROW_GAP: f32 = 20.;
 
 /// Colours: the one accent, and the glass over the player's own background.
@@ -117,3 +117,37 @@ impl SafeArea {
         ]
     }
 }
+
+// ---- The approved home screen, measured off the frozen render -------------------------------
+// Every number below is a pixel coordinate read off `rimefell-home-ourart-2400x1080`, so the
+// screen is laid out from the board rather than from an interpretation of it.
+
+/// The search field across the top.
+pub const H2_SEARCH: [f32; 4] = [174., 26., 1004., 61.];
+/// The hero block.
+pub const H2_HERO: [f32; 4] = [174., 117., 2181., 380.];
+/// The row of three chips and the wide Play button under it.
+pub const H2_CHIP_Y: f32 = 558.;
+pub const H2_CHIP_H: f32 = 111.;
+pub const H2_CHIP_W: f32 = 610.;
+pub const H2_CHIP_GAP: f32 = 17.;
+pub const H2_PLAY_W: f32 = 299.;
+/// The two panels at the foot of the screen.
+pub const H2_PANEL_Y: f32 = 688.;
+pub const H2_PANEL_H: f32 = 347.;
+pub const H2_NEWS_W: f32 = 1262.;
+pub const H2_PROFILES_W: f32 = 902.;
+pub const H2_R: f32 = 20.;
+/// The rail's six items, its mark above them and the account tile below them.
+pub const H2_RAIL_ICON: f32 = 56.;
+pub const H2_RAIL_STEP: f32 = 78.;
+pub const H2_RAIL_FIRST: f32 = 116.;
+pub const H2_RAIL_X: f32 = 46.;
+pub const H2_AVATAR_Y: f32 = 982.;
+/// The home screen's own violet. The rest of the launcher follows the player's theme colour; this
+/// screen is the approved board and its button face is this violet.
+pub const H2_VIOLET: u32 = color::hex(0x592AC8, 255);
+pub const H2_VIOLET_DIM: u32 = color::hex(0x2A1857, 255);
+pub const H2_PANEL: u32 = color::hex(0x181827, 255);
+pub const H2_PAGE: u32 = color::hex(0x0A0A0C, 255);
+pub const H2_GREEN: u32 = color::hex(0x31D16F, 255);

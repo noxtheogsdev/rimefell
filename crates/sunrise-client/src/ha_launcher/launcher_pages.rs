@@ -6850,6 +6850,27 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         self.refresh_wardrobe_account();
                     }
                     Act::SettingsCard(_) => self.open_page(Page::Settings),
+                    // The home screen's search field opens the page that has the launcher's own
+                    // search on it.
+                    Act::SearchField => self.open_page(Page::Mods),
+                    // The three chips: the version has no screen, the profile chip opens the
+                    // instances, the memory chip opens settings where memory would live.
+                    Act::Chip(index) => match index {
+                        0 => {
+                            self.catalog.status =
+                                "The version comes from the news feed. There is no version screen yet."
+                                    .to_string();
+                        }
+                        1 => self.open_page(Page::Installed),
+                        _ => self.open_page(Page::Settings),
+                    },
+                    // A profile's Play pill: switching which profile starts is not wired here, and
+                    // saying so is better than starting the wrong one.
+                    Act::ProfilePlay(_) => {
+                        self.catalog.status =
+                            "Starting a profile from this panel is not wired yet. The profiles are under Installed."
+                                .to_string();
+                    }
                     // The card's PROFILE button opens the page the rail's Profile item opens, so
                     // both ways in land in the same place.
                     Act::ProfileOpen => {
