@@ -10,6 +10,9 @@ name: frames-render
 # pages, so a frame set can never be read as a picture of an app that draws something else.
 on:
   workflow_dispatch:
+  push:
+    branches: [rimefell-port]
+    paths: ['frames-trigger.txt']
 permissions:
   contents: write
 concurrency:
