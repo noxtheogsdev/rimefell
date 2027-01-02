@@ -62,6 +62,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          # The example draws the shell through rimefell_ui::draw, so its frames only describe the
+          # app while the app itself is drawing the shell. With RIMEFELL_SHELL = false the client's
+          # own pages draw instead, and these pictures would be of a design the player never sees.
+          # Publish nothing and say why, instead of putting a misleading set in the releases.
+          if grep -q 'const RIMEFELL_SHELL: bool = false' crates/sunrise-client/src/ha_launcher/launcher_pages.rs; then
+            echo "::warning::RIMEFELL_SHELL is false: the app draws its own pages, so shell frames are not the app. Nothing published."
+            exit 0
+          fi
           tag="frames-$(git rev-parse --short HEAD)"
           gh release create "$tag" frames/* \
             --repo "${{ github.repository }}" \
