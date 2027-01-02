@@ -1231,7 +1231,9 @@ fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, data: &HomeData, hits: &m
         let my = r[1] + (r[3] - mark) * 0.5;
         chip_mark(ui, f, i, mx + mark * 0.5, my + mark * 0.5, f.len(8.0), paint_a(d::TEXT, 0.85));
         let lx = mx + mark + f.wid(12.0);
-        text(ui, f, Face::Regular, f.len(11.0), lx, r[1] + f.len(26.0), paint_a(d::TEXT, 0.5), label);
+        // The label was 11 units at half alpha: at this density it read as dust above the value.
+        // It is 14 units at 0.78, so it names the number it sits over without competing with it.
+        text(ui, f, Face::Regular, f.len(14.0), lx, r[1] + f.len(26.0), paint_a(d::TEXT, 0.78), label);
         let value_fit = ui.fit_text(Face::SemiBold, f.len(17.0), value, r[2] - (lx - r[0]) - f.wid(44.0));
         text(ui, f, Face::SemiBold, f.len(17.0), lx, r[1] + f.len(46.0), paint(d::TEXT), &value_fit);
         // The chevron only on the chip that opens something: a chevron on a control that takes no
@@ -2015,10 +2017,13 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         settings_glyph(ui, f, i, r[0] + f.wid(92.0), r[1] + r[3] / 2.0, f.len(11.0),
             paint_a(d::TEXT, d::TEXT_DIM));
         let _ = glyph_kind;
-        ui.fill(r[0] + f.wid(170.0), r[1] + f.len(30.0), f.rule(), r[3] - f.len(60.0),
+        ui.fill(r[0] + f.wid(170.0), r[1] + f.len(30.0), f.rule(), r[3] - f.len(30.0),
             paint_a(d::TEXT, d::HAIRLINE));
-        text(ui, f, Face::Medium, f.len(41.8), r[0] + f.wid(201.0), r[1] + f.len(59.0), paint(d::TEXT), name);
-        text(ui, f, Face::Regular, f.len(30.4), r[0] + f.wid(201.0), r[1] + f.len(85.0),
+        // The note sat 26 units under a 41.8-unit title, so the title's descenders ran into the
+        // note's caps and the two lines read as one smudged block. The note now has 34 units of
+        // its own: 4.6 units of daylight between the title's lowest ink and the note's tallest.
+        text(ui, f, Face::Medium, f.len(41.8), r[0] + f.wid(201.0), r[1] + f.len(62.0), paint(d::TEXT), name);
+        text(ui, f, Face::Regular, f.len(30.4), r[0] + f.wid(201.0), r[1] + f.len(96.0),
             paint_a(d::TEXT, d::TEXT_DIM), note);
         hit(hits, r, Act::SettingsCard(i));
     }
