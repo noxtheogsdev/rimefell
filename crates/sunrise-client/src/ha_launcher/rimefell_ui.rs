@@ -745,14 +745,10 @@ fn draw_rail(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let ink = paint(d::H2_VIOLET);
     feather(ui, f, mx + mw * 0.5, my + f.len(21.0), mw * 0.62, ink);
 
-    // Home draws the board's six; every other page keeps the app's full rail so no destination
-    // loses its way in.
-    let rail: Vec<usize> = if view.active == 0 {
-        HOME_RAIL.to_vec()
-    } else {
-        (0..RAIL.len()).collect()
-    };
-    for (slot, index) in rail.iter().enumerate() {
+    // The board's six, on every page. Showing twelve on other pages made icons appear and vanish
+    // when a rail tap changed the page, which read as a rendering glitch. A destination that is not
+    // one of the six is reached from inside a page, not by adding a seventh icon.
+    for (slot, index) in HOME_RAIL.iter().enumerate() {
         let item = &RAIL[*index];
         let top = d::H2_RAIL_FIRST + slot as f32 * d::H2_RAIL_STEP;
         let rect = f.rect(d::H2_RAIL_X, top, d::H2_RAIL_ICON, d::H2_RAIL_H);
@@ -1486,9 +1482,12 @@ fn news(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
 /// The page heading: title, subtitle and one action button. Returns the button's rectangle so the
 /// page can give it its own action instead of the generic one.
 fn page_head(ui: &mut Ui, f: &Frame, title: &str, subtitle: &str, action: &str) -> Option<[f32; 4]> {
-    text(ui, f, Face::SemiBold, f.len(83.6), f.x(d::LEFT), f.y(206.0), paint(d::TEXT), title);
+    // The heading was drawn at 83.6 design units, which is nearly twice the board's size and ran
+    // into whatever the page put under it. This is the board's size, with the subtitle under it and
+    // the page content starting at ROW_TOP.
+    text(ui, f, Face::SemiBold, f.len(44.0), f.x(d::LEFT), f.y(218.0), paint(d::TEXT), title);
     if !subtitle.is_empty() {
-        text(ui, f, Face::Regular, f.len(d::T_BODY * TYPE_BOOST), f.x(d::LEFT), f.y(258.0),
+        text(ui, f, Face::Regular, f.len(d::T_BODY * TYPE_BOOST), f.x(d::LEFT), f.y(262.0),
             paint_a(d::TEXT, d::TEXT_DIM), subtitle);
     }
     if !action.is_empty() {
@@ -1788,7 +1787,7 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     let gap_x = 23.0;
     let gap_y = 19.0;
     let w = (d::RIGHT - d::LEFT - gap_x) / 2.0;
-    let top = 186.0;
+    let top = ROW_TOP;
     let h = 135.0;
     for (i, (name, note, glyph_kind)) in cards.iter().enumerate() {
         let x = d::LEFT + (i % 2) as f32 * (w + gap_x);
@@ -1988,7 +1987,7 @@ fn draw_themes(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     // The launcher has one theme, the one this screen is drawn in. Listing invented alternatives
     // would be inventing content; the single card is the truth.
     let w = (d::RIGHT - d::LEFT) / 3.0;
-    let r = f.rect(d::LEFT, 186.0, w, 214.0);
+    let r = f.rect(d::LEFT, ROW_TOP, w, 214.0);
     card(ui, f, r, "Rimefell Night", "The look this build ships with", Some(0x0B1524));
 }
 
@@ -2006,7 +2005,7 @@ fn draw_screenshots(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         hit(hits, rect, Act::PageAction);
     }
     if shots.is_empty() {
-        let r = f.rect(d::LEFT, 186.0, d::RIGHT - d::LEFT, 180.0);
+        let r = f.rect(d::LEFT, ROW_TOP, d::RIGHT - d::LEFT, 180.0);
         card(ui, f, r, "No screenshots yet", "They appear here after you take one in game", None);
         return;
     }
