@@ -15,6 +15,9 @@ use winit::{
 };
 
 thread_local! {
+    /// Set when the Rimefell shell panicked while drawing a frame. From then on the launcher draws
+    /// its original pages instead: a launcher that fails to draw is worse than an old-looking one.
+    static SHELL_BROKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static ACTIVE_SLIDER_DRAG: std::cell::Cell<Option<(Action, f32, f32)>> = const { std::cell::Cell::new(None) };
     static SLIDER_TRACK_TARGETS: std::cell::RefCell<Vec<([f32; 4], Action, f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1377,7 +1380,21 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             self.renderer = Some(r);
             return Ok(());
         };
-        let result = self.draw_pages_with(&mut r, &gui);
+        // The Rimefell shell has never run on a device, and a panic in its drawing would take the
+        // whole frame - and with it the launcher - down. Draw it behind a guard: if it panics, the
+        // shell is switched off for the rest of the session and the same frame is drawn the old
+        // way, so the player still gets a working launcher and a note in the log.
+        let result = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.draw_pages_with(&mut r, &gui)
+        })) {
+            Ok(result) => result,
+            Err(_) => {
+                SHELL_BROKEN.with(|b| b.set(true));
+                eprintln!("rimefell: the shell panicked while drawing; drawing the original launcher");
+                self.targets.clear();
+                self.draw_pages_with(&mut r, &gui)
+            }
+        };
         self.renderer = Some(r);
         self.gui = Some(gui);
         result
@@ -1565,7 +1582,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             || self.diagnostics_modal_open
             || self.catalog.busy()
             || self.worker.is_some();
-        if RIMEFELL_SHELL {
+        if RIMEFELL_SHELL && !SHELL_BROKEN.with(|b| b.get()) {
             use crate::ha_launcher::rimefell_ui;
             self.targets.clear();
             crate::ha_launcher::rimefell_servers::tick();
