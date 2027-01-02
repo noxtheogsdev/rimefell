@@ -6537,12 +6537,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     // The launcher cannot join a server by itself yet: say where to add it
                     // instead of pretending the tap worked.
                     Act::Connect(index) => {
+                        // The launcher cannot join a server itself. What Connect can honestly do is
+                        // put the address on the clipboard, so it can be pasted into Minecraft.
                         let rows = crate::ha_launcher::rimefell_servers::rows();
                         self.catalog.status = match rows.get(index) {
-                            Some(row) => format!(
-                                "Joining {} from the launcher is not wired yet. Add {} under Multiplayer in Minecraft.",
-                                row.name, row.ip
-                            ),
+                            Some(row) => {
+                                crate::ha_launcher::platform::clipboard_set(&row.ip);
+                                format!("Copied {}. Paste it under Multiplayer in Minecraft.", row.ip)
+                            }
                             None => "That server is no longer listed.".to_string(),
                         };
                     }

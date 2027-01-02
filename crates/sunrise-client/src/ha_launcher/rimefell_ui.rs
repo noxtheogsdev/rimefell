@@ -228,6 +228,21 @@ fn pressed_control() -> Option<Act> {
 }
 
 thread_local! {
+    /// The launcher's own news, handed over by the app each frame. Empty means there is no news to
+    /// show, and the home screen draws no news shelf at all rather than an empty one.
+    static NEWS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Hands the shell this frame's news. An empty list removes the shelf from the home screen.
+pub fn set_news(items: Vec<(String, String)>) {
+    NEWS.with(|n| *n.borrow_mut() = items);
+}
+
+fn news_items() -> Vec<(String, String)> {
+    NEWS.with(|n| n.borrow().clone())
+}
+
+thread_local! {
     /// Which Help topic is open: 0 is the list, 1..4 are the topics.
     static HELP_TOPIC: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -650,13 +665,30 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
 // Home
 
 fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    hero(ui, f, view, hits);
-    servers_panel(ui, f, view, hits);
-    news(ui, f, view, hits);
+    // No news feed means no news shelf: the hero and the server panel take the height back, so the
+    // page reads as a composed page rather than a labelled hole.
+    let has_news = !news_items().is_empty();
+    if has_news {
+        hero(ui, f, view, hits);
+        servers_panel(ui, f, view, hits);
+        news(ui, f, view, hits);
+    } else {
+        hero_tall(ui, f, view, hits);
+        servers_panel(ui, f, view, hits);
+    }
 }
 
 fn hero(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
-    let r = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, d::HERO_H);
+    hero_sized(ui, f, view, hits, d::HERO_H);
+}
+
+/// The hero with the news shelf's height added, for the page with no news to show.
+fn hero_tall(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
+    hero_sized(ui, f, view, hits, d::DESIGN_H - d::HERO_Y - 40.0);
+}
+
+fn hero_sized(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>, hero_h: f32) {
+    let r = f.rect(d::HERO_X, d::HERO_Y, d::HERO_W, hero_h);
     glass(ui, r, f.len(d::HERO_R), d::PANEL_TINT);
     // The glow sits on the plate, not under it: drawn before the glass it was covered by the
     // tint and the banner read near-black.
@@ -778,9 +810,21 @@ fn servers_panel(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
         text(ui, f, Face::Regular, f.len(d::T_TINY), f.x(d::PANEL_X + 404.0) - cw, cy + f.len(6.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
 
-        // No Connect button: joining a server from the launcher is not implemented in this client,
-        // and a button that apologises is worse than no button. The row shows the server and its
-        // live count, which is what it can honestly show.
+        // Connect copies the server's address to the clipboard, so he can paste it into Minecraft.
+        // The launcher cannot join a server itself; copying the address is what the button can
+        // honestly do, and it is useful.
+        let pw = f.wid(100.0);
+        let ph = f.len(36.0);
+        let px = f.x(d::RIGHT) - f.wid(30.0) - pw;
+        let py = cy - ph / 2.0;
+        ui.border(px, py, pw, ph, f.len(9.0), paint(d::CONNECT));
+        let label = "Connect";
+        let lw2 = ui.measure(Face::Medium, f.len(d::T_TINY), label);
+        text(ui, f, Face::Medium, f.len(d::T_TINY), px + (pw - lw2) / 2.0, py + ph / 2.0 + f.len(5.0),
+            paint(d::CONNECT), label);
+        // The panel's rows are 54 design px apart, so the tap floor is the pitch: any taller and
+        // the row below would take the tap.
+        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(54.0));
     }
     ui.set_clip(None);
 }
@@ -1105,7 +1149,16 @@ fn draw_servers_page(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit
         let cw = ui.measure(Face::Regular, f.len(16.0), &count);
         text(ui, f, Face::Regular, f.len(16.0), r[0] + r[2] - f.len(180.0) - cw, r[1] + f.len(45.0),
             paint_a(d::TEXT, d::TEXT_DIM), &count);
-        // No Connect button here either: see the panel above.
+        // Connect copies the address: see the panel above.
+        let pw = f.wid(120.0);
+        let ph = f.len(38.0);
+        let px = r[0] + r[2] - f.wid(30.0) - pw;
+        let py = r[1] + (r[3] - ph) / 2.0;
+        ui.border(px, py, pw, ph, f.len(10.0), paint(d::CONNECT));
+        let lw = ui.measure(Face::Medium, f.len(16.0), "Connect");
+        text(ui, f, Face::Medium, f.len(16.0), px + (pw - lw) / 2.0, py + ph / 2.0 + f.len(6.0), paint(d::CONNECT), "Connect");
+        // Rows sit ROW_H apart, so that is the most the tap floor can grow to.
+        hit_capped(hits, [px, py, pw, ph], Act::Connect(i), MIN_TAP_DP, f.len(ROW_H));
     }
     ui.set_clip(None);
 }
