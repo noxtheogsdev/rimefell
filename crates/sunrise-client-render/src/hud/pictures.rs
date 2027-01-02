@@ -20,6 +20,10 @@ pub struct Picture {
 #[derive(Default)]
 pub(super) struct Cache {
     roots: Vec<crate::resource_source::ResourceSource>,
+    /// Pictures a caller registered by hand ([`HudAtlas::put_picture`]), held strongly for the life
+    /// of this cache: `entries` keeps only weak references, so without this the texture would be
+    /// released between frames. Cleared with the rest when the atlas is rebuilt.
+    held: Vec<Arc<Picture>>,
     entries: HashMap<String, Option<Weak<Picture>>>,
     /// By namespace, then path: looked up by `&str` every frame without building a key.
     textures: HashMap<String, HashMap<String, Arc<Picture>>>,
@@ -156,6 +160,46 @@ impl HudAtlas {
     /// Whether the standalone texture `id` is in the resource stack ([`HudBatch::texture`]).
     pub fn has_texture(&self, id: &Identifier) -> bool {
         self.pictures.lock().unwrap().has(id)
+    }
+}
+
+impl HudAtlas {
+    /// Register a picture from pixels the caller already holds, under `name`, replacing any picture
+    /// of that name. For pictures that are compiled into the binary rather than read from the
+    /// resource tree (the launcher's background): they draw through the same standalone-texture path
+    /// as a pack's GUI picture, at their own size and with their own sampler, so nothing is packed
+    /// into the shared UI atlas.
+    pub fn put_picture(
+        &self,
+        name: &str,
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+        flags: TextureFlags,
+    ) -> Arc<Picture> {
+        let picture = Arc::new(Picture {
+            id: next_id(),
+            width,
+            height,
+            pixels,
+            flags,
+        });
+        let mut cache = self.pictures.lock().unwrap();
+        cache.entries.insert(name.to_owned(), Some(Arc::downgrade(&picture)));
+        cache.held.retain(|held| held.id != picture.id);
+        cache.held.push(picture.clone());
+        picture
+    }
+    /// Whether a picture is registered under `name`. A weak entry that has already been dropped
+    /// counts as absent, so a caller re-registers rather than drawing nothing.
+    pub fn has_picture(&self, name: &str) -> bool {
+        self.pictures
+            .lock()
+            .unwrap()
+            .entries
+            .get(name)
+            .and_then(|weak| weak.as_ref())
+            .is_some()
     }
 }
 
