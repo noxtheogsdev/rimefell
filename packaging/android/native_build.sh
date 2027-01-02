@@ -134,13 +134,15 @@ library=$build/target/android/libsunrise_android.so
 cp "$library" "$out/libsunrise_android.so"
 [ -n "${NATIVE_LIBRARY_ONLY:-}" ] || cp "$build"/target/android/starling-*-"$abi".apk "$out/"
 python3 - "$build" "$work/mods" "$out" "$key" "$commit" "$profile" "$MIXINS_REV" "$abi" <<'EOF'
-import hashlib, json, pathlib, re, sys, tomllib
+import hashlib, json, pathlib, subprocess, sys, tomllib
 build, mods, out, key, commit, profile, mixins, abi = sys.argv[1:]
 sys.path.insert(0, str(pathlib.Path(build) / "packaging/android"))
 from native_mod_permissions import needs
-version = re.search(r'^VERSION_NAME = "([^"]+)"',
-                    (pathlib.Path(build) / "packaging/android/build_apk.py").read_text(),
-                    re.M).group(1)
+# One reader for the version: build_apk.py derives it from the release tag, and stops the build when
+# there is no tag, so nothing here has to parse a constant or guess.
+version = subprocess.check_output(
+    [sys.executable, str(pathlib.Path(build) / "packaging/android/build_apk.py"), "--print-version"],
+    text=True).strip()
 library = pathlib.Path(out) / "libsunrise_android.so"
 listed = []
 for folder in sorted(pathlib.Path(mods).iterdir()):

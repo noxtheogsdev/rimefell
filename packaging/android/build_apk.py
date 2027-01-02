@@ -43,8 +43,39 @@ LABEL = "Rimefell"
 # CI builds, signed with that repository's test key: the release key stays out of it.
 DEV_SUFFIX = ".dev"
 VARIANTS = {"dev": (DEV_SUFFIX, " Dev"), "preview": (".preview", " Preview")}
-VERSION_NAME = "0.2.0"
-VERSION_CODE = 2
+# The APK's version comes from the release tag and from nothing else: there is no constant here to
+# forget to bump and no default to fall back to. `rimefell-0.2.9` is versionName 0.2.9, versionCode
+# 209. RIMEFELL_TAG, which CI sets from the release the run is building, wins over a tag on HEAD; with
+# neither, the build stops instead of shipping an APK numbered after somebody's memory.
+def release_version():
+    """The release's MAJOR.MINOR.PATCH, from RIMEFELL_TAG or from the tag on HEAD."""
+    tag = os.environ.get("RIMEFELL_TAG", "").strip()
+    if not tag:
+        try:
+            tag = subprocess.check_output(
+                ["git", "describe", "--tags", "--exact-match", "HEAD"],
+                cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
+            ).strip()
+        except (OSError, subprocess.CalledProcessError):
+            tag = ""
+    name = tag[len("rimefell-"):] if tag.startswith("rimefell-") else tag
+    if not name:
+        sys.exit("build_apk: no release version: HEAD is not tagged rimefell-X.Y.Z and RIMEFELL_TAG "
+                 "is unset. Tag the commit or set RIMEFELL_TAG; refusing to build an APK with a "
+                 "made-up version.")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name):
+        sys.exit(f"build_apk: release tag {tag!r} is not rimefell-MAJOR.MINOR.PATCH; refusing to build.")
+    return name
+
+
+def version_code(name):
+    """Monotonic, derived from the same numbers: 0.2.9 is 209, 0.2.10 is 210, 0.3.0 is 300."""
+    major, minor, patch = (int(part) for part in name.split("."))
+    return major * 10000 + minor * 100 + patch
+
+
+VERSION_NAME = release_version()
+VERSION_CODE = version_code(VERSION_NAME)
 MIN_SDK = 26  # AAudio (cpal)
 TARGET_SDK = 35
 PLATFORM = 36
@@ -552,7 +583,15 @@ def main():
         help="only `cargo check` the library's crates, as they build: no library, no APK",
     )
     parser.add_argument("--abi", choices=TARGETS, default=ABI, help="Android ABI (default: arm64-v8a)")
+    parser.add_argument(
+        "--print-version", action="store_true",
+        help="print the release version this checkout builds as, then exit",
+    )
     args = parser.parse_args()
+    if args.print_version:
+        # One reader for every consumer, native_build.sh included: the version is derived once.
+        print(VERSION_NAME)
+        return
     triple, _, _ = TARGETS[args.abi]
     # starling_account::OFFLINE reads it as the crate builds: an environment variable, not a Cargo feature,
     # so the game's symbol names stay the same in both builds and a mod store library loads in either.
