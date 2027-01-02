@@ -2,20 +2,14 @@ name: frames-render
 # Renders the launcher screens on a build host and publishes them as a pre-release, without
 # touching the APK build.
 #
-# It fires on any change to the screens' source: the frames exist so a layout change can be looked
-# at, and the commit that changes what a page looks like is exactly the commit somebody needs to see.
-#
-# Manual dispatch is not an option here: GitHub only offers "Run workflow" for a workflow file that
-# is on the default branch, and this file lives on rimefell-port, so a push is the only trigger that
-# works. The publish step guards itself instead: it renders whatever the source is, but publishes
-# nothing while the launcher is drawing its own pages rather than the shell, so a frame set can
-# never be read as a picture of an app that draws something else.
+# Manual only, on purpose: it is parked while the shell is being stabilised, and a red run on every
+# app commit is noise on the Actions list. Run it by hand when the frames are wanted again. Note that
+# GitHub only offers "Run workflow" for a workflow file on the default branch, and this file lives on
+# rimefell-port, so today it can only be started through the API. The publish step still guards
+# itself: it renders whatever the source is and publishes nothing while the launcher draws its own
+# pages, so a frame set can never be read as a picture of an app that draws something else.
 on:
-  push:
-    branches: [rimefell-port]
-    paths:
-      - 'crates/sunrise-client/src/**'
-      - 'crates/sunrise-client/examples/**'
+  workflow_dispatch:
 permissions:
   contents: write
 concurrency:
