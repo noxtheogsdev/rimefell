@@ -144,15 +144,22 @@ jobs:
           # With a release id, this only uploads the asset to a release that already exists: a
           # different endpoint from creating one, with the status and body logged so a refusal is a
           # fact rather than a guess.
-          if [ -n "${{ inputs.release_id }}" ]; then
-            echo "uploading $asset to existing release ${{ inputs.release_id }}"
+          RID="${{ inputs.release_id }}"
+          if [ -n "$RID" ] && ! [[ "$RID" =~ ^[0-9]+$ ]]; then
+            # "auto" or any non-numeric value: use the newest draft release, which is the one the
+            # release is being filled into.
+            RID=$(gh api "repos/${{ github.repository }}/releases" --jq '[.[] | select(.draft==true)][0].id')
+            echo "resolved release id: $RID"
+          fi
+          if [ -n "$RID" ]; then
+            echo "uploading $asset to existing release $RID"
             code=$(curl -sS -o upload-response.json -w '%{http_code}' \
               -X POST \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               -H "Content-Type: application/octet-stream" \
               --data-binary @"$asset" \
-              "https://uploads.github.com/repos/${{ github.repository }}/releases/${{ inputs.release_id }}/assets?name=$asset")
+              "https://uploads.github.com/repos/${{ github.repository }}/releases/$RID/assets?name=$asset")
             echo "asset upload HTTP $code"
             head -c 1200 upload-response.json; echo
             test "$code" = "201"
