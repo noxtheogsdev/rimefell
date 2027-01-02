@@ -78,10 +78,10 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
 /// smaller one instead of as no background at all.
 fn cap(key: &str) -> (u32, u32) {
     match key {
-        // The launcher's background: 1680x1028 arrives as 840x514, about a fifth of the region.
-        "bg" => (1024, 1024),
-        // Its blurred copy is a soft wash at any size, so it can be far smaller.
-        "bg-blur" => (320, 320),
+        // The launcher's background and its blurred copy are standalone textures, not atlas entries
+        // (see `HudAtlas::put_picture`), so they keep their own size; the cap only guards against a
+        // texture larger than any device will take.
+        "bg" | "bg-blur" => (2048, 2048),
         // The server logos are small to begin with.
         _ => (256, 256),
     }
@@ -164,4 +164,19 @@ pub fn with<T>(key: &'static str, f: impl FnOnce(&Picture) -> T) -> Option<T> {
 /// Whether a picture is available, without running a draw.
 pub fn has(key: &'static str) -> bool {
     with(key, |_| ()).is_some()
+}
+
+/// A picture at its own size, pixels copied out of the cache: for the atlas's standalone-texture
+/// path, which takes ownership of them. Decoding happens once; registering costs a copy.
+pub fn full(key: &'static str) -> Option<Picture> {
+    with(key, |p| Picture {
+        width: p.width,
+        height: p.height,
+        rgba: p.rgba.clone(),
+    })
+}
+
+/// A picture's size, without copying its pixels.
+pub fn size(key: &'static str) -> Option<(u32, u32)> {
+    with(key, |p| (p.width, p.height))
 }

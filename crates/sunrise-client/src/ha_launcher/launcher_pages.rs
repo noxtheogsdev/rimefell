@@ -83,23 +83,70 @@ pub(crate) fn draw_rimefell_background(ui: &mut Ui, w: f32, h: f32) -> bool {
     true
 }
 
+/// Registers one of the launcher's own pictures with the atlas, once, and says whether it is there.
+///
+/// These are standalone GPU textures, not entries in the atlas's shared 2048x1024 UI region: the
+/// picture keeps its full 1680x1028 and its own linear-filtered sampler, so the background is sharp
+/// rather than blocky, and the region keeps all of its room for text and corner masks. The atlas
+/// holds the texture for as long as it lives; a rebuilt atlas forgets it and this registers it
+/// again.
+fn ensure_picture(atlas: &crate::ha_launcher::client::hud::HudAtlas, key: &'static str) -> bool {
+    let name = match key {
+        "bg" => "rimefell/bg",
+        "bg-blur" => "rimefell/bg-blur",
+        _ => return false,
+    };
+    if atlas.has_picture(name) {
+        return true;
+    }
+    let Some(picture) = crate::ha_launcher::rimefell_assets::full(key) else {
+        return false;
+    };
+    atlas.put_picture(
+        name,
+        picture.width,
+        picture.height,
+        picture.rgba,
+        crate::ha_launcher::client::hud::TextureFlags {
+            // A photograph: sampled linearly, clamped at the edges.
+            blur: true,
+            clamp: true,
+        },
+    );
+    true
+}
+
+/// One of the launcher's own pictures, drawn at its own resolution through the batch's standalone
+/// picture path (`HudBatch::picture`), which uploads it once and samples it linearly.
+fn paint_picture(ui: &mut Ui, key: &'static str, x: f32, y: f32, dw: f32, dh: f32) -> bool {
+    let name = match key {
+        "bg" => "rimefell/bg",
+        "bg-blur" => "rimefell/bg-blur",
+        _ => return false,
+    };
+    let atlas = ui.atlas;
+    if !ensure_picture(atlas, key) {
+        return false;
+    }
+    let batch = &mut *ui.batch;
+    batch.picture(atlas, name, x, y, dw, dh, u32::MAX);
+    true
+}
+
 /// The picture's blurred copy, stretched over the whole surface: the filled bands beside the plate.
 fn paint_stretched(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
-    let drawn = crate::ha_launcher::rimefell_assets::with(key, |p| {
-        ui.picture(key, p.width, p.height, &p.rgba, 0.0, 0.0, w, h)
-    });
-    matches!(drawn, Some(true))
+    paint_picture(ui, key, 0.0, 0.0, w, h)
 }
 
 /// The picture itself, whole, centred and unscaled apart from the fit, inside the surface.
 fn paint_contained(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
-    let drawn = crate::ha_launcher::rimefell_assets::with(key, |p| {
-        let scale = (w / p.width as f32).min(h / p.height as f32);
-        let (dw, dh) = (p.width as f32 * scale, p.height as f32 * scale);
-        let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
-        ui.picture(key, p.width, p.height, &p.rgba, dx, dy, dw, dh)
-    });
-    matches!(drawn, Some(true))
+    let Some((pw, ph)) = crate::ha_launcher::rimefell_assets::size(key) else {
+        return false;
+    };
+    let scale = (w / pw as f32).min(h / ph as f32);
+    let (dw, dh) = (pw as f32 * scale, ph as f32 * scale);
+    let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
+    paint_picture(ui, key, dx, dy, dw, dh)
 }
 #[inline]
 fn my3_on_accent() -> u32 {
