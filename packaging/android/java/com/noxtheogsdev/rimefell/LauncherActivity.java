@@ -18,6 +18,7 @@ import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.WindowInsetsController;
 import java.io.File;
 import java.io.FileInputStream;
@@ -145,6 +146,15 @@ public final class LauncherActivity extends Activity {
                 message != null && !message.isEmpty() ? message : "Starting Rimefell again…",
                 restartLook(this)));
         View decor = getWindow().getDecorView();
+        // In landscape the cutout sits on a vertical edge. Without this the window is letterboxed
+        // out of the cutout's column, which is one more way the surface ends up narrower than the
+        // display. Short edges lets the window run into it, and the UI keeps its own margins.
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            attrs.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attrs);
+        }
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
             WindowInsetsController bars = decor.getWindowInsetsController();
@@ -402,3 +412,4 @@ public final class LauncherActivity extends Activity {
         return name.endsWith(".part") ? name + "_" : name;
     }
 }
+
