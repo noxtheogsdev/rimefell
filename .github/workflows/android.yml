@@ -14,6 +14,11 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version, e.g. 0.2.9 (the release tag will be rimefell-0.2.9)'
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -59,6 +64,10 @@ jobs:
       - name: Build the APK
         env:
           ABI: arm64-v8a
+          # The version comes from the release tag and nowhere else. A dispatch supplies the version
+          # the release will be tagged with; a push build reads the tag on the commit. build_apk.py
+          # stops the build when neither exists, so an APK can never carry an invented number.
+          RIMEFELL_TAG: ${{ github.event_name == 'workflow_dispatch' && format('rimefell-{0}', inputs.version) || '' }}
           SUNRISE_ANDROID_KEY_ALIAS: ${{ secrets.FROST_KEY_ALIAS }}
           SUNRISE_ANDROID_STORE_PASSWORD: ${{ secrets.FROST_STORE_PASSWORD }}
           SUNRISE_ANDROID_KEY_PASSWORD: ${{ secrets.FROST_KEY_PASSWORD }}
@@ -86,6 +95,19 @@ jobs:
             echo
           } >> "$GITHUB_STEP_SUMMARY"
 
+          # The number on the phone is the release's number, checked in the APK itself rather than
+          # trusted from the file name.
+          if [ -n "${{ inputs.version }}" ]; then
+            AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+            BUILT=$("$AAPT2" dump badging "$APK" | grep -o "versionName='[^']*'" | head -1 | cut -d\' -f2)
+            CODE=$("$AAPT2" dump badging "$APK" | grep -o "versionCode='[^']*'" | head -1 | cut -d\' -f2)
+            echo "APK reports versionName $BUILT, versionCode $CODE (asked for ${{ inputs.version }})" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$BUILT" != "${{ inputs.version }}" ]; then
+              echo "::error::the APK reports versionName $BUILT, not ${{ inputs.version }}"
+              exit 1
+            fi
+          fi
+
           # The release key, or nothing: a build signed with the throwaway debug key must never
           # reach a phone, so the job fails here instead.
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -104,7 +126,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: rimefell-0.2.0-apk-arm64-v8a
+          name: rimefell-${{ inputs.version || 'dev' }}-apk-arm64-v8a
           path: target/android/rimefell-*.apk
           if-no-files-found: error
           retention-days: 90
