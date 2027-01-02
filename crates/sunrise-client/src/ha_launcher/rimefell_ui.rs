@@ -2057,10 +2057,16 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
     // old 0.22 stroke thinned to a hairline on a phone and read as a broken outline.
     let t = (s * 0.30).max(2.0);
     match kind {
+        // The render's six are solid marks, not outlines. Home is a house: a stepped roof over a
+        // solid body, drawn from bars so it stays crisp at 26 dp.
         Glyph::Home => {
-            ui.fill(cx - s, cy - t / 2.0, s * 2.0, t, color);
-            ui.fill(cx - s * 0.75, cy, s * 1.5, t, color);
-            ui.fill(cx - s * 0.55, cy + t / 2.0, s * 1.1, s * 0.6, color);
+            let body = s * 0.9;
+            ui.fill(cx - body * 0.5, cy - s * 0.05, body, s * 0.85, color);
+            for i in 0..4 {
+                let w = body * (0.62 + i as f32 * 0.13);
+                let y = cy - s * 0.05 - (i as f32 + 1.0) * t;
+                ui.fill(cx - w * 0.5, y, w, t * 1.05, color);
+            }
         }
         Glyph::News => {
             ui.border(cx - s, cy - s * 0.8, s * 2.0, s * 1.6, f.len(3.0), color);
@@ -2068,13 +2074,23 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
                 ui.fill(cx - s * 0.7, cy - s * 0.4 + i as f32 * s * 0.45, s * 1.4, t * 0.7, color);
             }
         }
+        // A solid play triangle, the second mark in the render's rail.
         Glyph::Instances => {
-            for i in 0..3 {
-                ui.fill(cx - s + i as f32 * t, cy - s * 0.7 + i as f32 * s * 0.55, s * 1.6, t, color);
+            let cols = 12;
+            for i in 0..cols {
+                let f = i as f32 / (cols as f32 - 1.0);
+                let hh = s * 1.15 * (1.0 - f * 0.92);
+                ui.fill(cx - s * 0.55 + f * s * 1.1, cy - hh * 0.5, s * 0.11, hh, color);
             }
         }
+        // The render's fourth mark is a gear drawn as an outline, so this one stays an outline: a
+        // ring with eight teeth around it.
         Glyph::Mods => {
-            hexagon(ui, f, cx - s * 0.8, cy - s * 0.8, s * 1.6, color);
+            ui.border(cx - s * 0.55, cy - s * 0.55, s * 1.1, s * 1.1, s * 0.55, color);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                ui.fill(cx + a.cos() * s * 0.82 - t * 0.6, cy + a.sin() * s * 0.82 - t * 0.6, t * 1.2, t * 1.2, color);
+            }
         }
         Glyph::Cosmetics => {
             ui.fill(cx - s, cy - s * 0.5, s * 2.0, t, color);
@@ -2101,19 +2117,21 @@ fn glyph(ui: &mut Ui, f: &Frame, kind: Glyph, cx: f32, cy: f32, s: f32, color: u
                 ui.fill(cx + s * 0.5, y + s * 0.22, t, t, color);
             }
         }
+        // A solid person: head and shoulders, the third mark in the render.
         Glyph::Profile => {
-            ui.border(cx - s * 0.45, cy - s, s * 0.9, s * 0.9, s * 0.45, color);
-            ui.fill(cx - s * 0.8, cy + s * 0.35, s * 1.6, s * 0.55, color);
+            let r = s * 0.42;
+            ui.rounded(cx - r, cy - s * 0.95, r * 2.0, r * 2.0, r, color);
+            ui.rounded(cx - s * 0.9, cy + s * 0.1, s * 1.8, s * 0.8, s * 0.38, color);
         }
         Glyph::Store => {
             ui.fill(cx - s, cy - s * 0.4, s * 2.0, s * 1.3, color);
             ui.fill(cx - s * 0.45, cy - s, s * 0.9, t, color);
         }
+        // A four-point star, the fifth mark in the render: two long diamonds crossed.
         Glyph::Settings => {
             for i in 0..2 {
-                let y = cy - s * 0.45 + i as f32 * s * 0.9;
-                ui.fill(cx - s, y, s * 2.0, t, color);
-                ui.fill(cx - s * 0.3 + i as f32 * s * 0.6, y - t, t * 1.6, t * 3.0, color);
+                let (dx, dy) = if i == 0 { (s * 0.95, s * 0.26) } else { (s * 0.26, s * 0.95) };
+                ui.fill(cx - dx, cy - dy, dx * 2.0, dy * 2.0, color);
             }
         }
         Glyph::Help => {
