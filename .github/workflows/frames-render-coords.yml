@@ -1,0 +1,84 @@
+name: frames-render
+# Renders the launcher screens on a build host and publishes them as a pre-release, without
+# touching the APK build.
+#
+# Manual only, on purpose: it is parked while the shell is being stabilised, and a red run on every
+# app commit is noise on the Actions list. Run it by hand when the frames are wanted again. Note that
+# GitHub only offers "Run workflow" for a workflow file on the default branch, and this file lives on
+# rimefell-port, so today it can only be started through the API. The publish step still guards
+# itself: it renders whatever the source is and publishes nothing while the launcher draws its own
+# pages, so a frame set can never be read as a picture of an app that draws something else.
+on:
+  workflow_dispatch:
+  # Branch-local, on the coordinate-rewrite branch only: GitHub offers no Run workflow button for a
+  # workflow file that is not on the default branch, so a push to this one file is how a render is
+  # started here. It never lands on rimefell-port.
+  push:
+    branches: [rimefell-coords]
+    paths: ['frames-trigger.txt']
+permissions:
+  contents: write
+concurrency:
+  group: frames-render-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: bash tools/ci/rustup_install.sh --profile minimal
+      - name: Install the desktop headers the host build links against
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxrandr-dev libxi-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rimefell-frames
+      - name: Render the launcher screens
+        run: cargo run -p sunrise-client-lib --example rimefell_frames -- frames
+      - name: Summarise the frames
+        if: always()
+        run: |
+          {
+            echo "## Rendered frames"
+            echo
+            if [ -f frames/summary.txt ]; then
+              echo '```'
+              cat frames/summary.txt
+              echo '```'
+              echo
+            fi
+            ls -l frames || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rimefell-frames
+          path: frames/*
+          if-no-files-found: warn
+      - name: Publish the frames as a pre-release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The example draws the shell through rimefell_ui::draw, so its frames only describe the
+          # app while the app itself is drawing the shell. With RIMEFELL_SHELL = false the client's
+          # own pages draw instead, and these pictures would be of a design the player never sees.
+          # Publish nothing and say why, instead of putting a misleading set in the releases.
+          if grep -q 'const RIMEFELL_SHELL: bool = false' crates/sunrise-client/src/ha_launcher/launcher_pages.rs; then
+            echo "::warning::RIMEFELL_SHELL is false: the app draws its own pages, so shell frames are not the app. Nothing published."
+            exit 0
+          fi
+          tag="frames-$(git rev-parse --short HEAD)"
+          gh release create "$tag" frames/* \
+            --repo "${{ github.repository }}" \
+            --target rimefell-port \
+            --title "Launcher frames, $tag" \
+            --prerelease \
+            --notes "The launcher's screens as the app draws them, rendered from $tag. Previews only, not a product."
+
