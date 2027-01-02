@@ -1803,23 +1803,34 @@ fn card(ui: &mut Ui, f: &Frame, r: [f32; 4], title: &str, note: &str, swatch: Op
 
 /// News: the same six stories as Home, as a 2 by 3 grid of cards.
 fn draw_news_page(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
-    if let Some(rect) = page_head(ui, f, "Latest News", "12 unread", "Mark all read") {
-        hit(hits, rect, Act::PageAction);
+    // The stories the client actually has. The first version of this page drew six invented cards
+    // ("Advent Calendar", "Winter cosmetics", a store offer) and an invented unread count, which is
+    // the one thing a news page must never do: it would be telling the player about releases and
+    // offers that do not exist.
+    let news = news_items();
+    let count = news.len();
+    let note = if count == 0 {
+        "Nothing to report".to_string()
+    } else if count == 1 {
+        "1 story".to_string()
+    } else {
+        format!("{count} stories")
+    };
+    let _ = page_head(ui, f, "Latest News", &note, "");
+    if news.is_empty() {
+        empty_state(
+            ui,
+            f,
+            "No news yet",
+            "Nothing has been posted that this build knows about.",
+        );
+        return;
     }
-    let cards = [
-        ("Advent Calendar", "Day 1 is live"),
-        ("Version 26.4", "What changed"),
-        ("Host your server", "Partner offer"),
-        ("Winter cosmetics", "New in store"),
-        ("Christmas bundle", "Limited run"),
-        ("Rimefell 0.2.0", "Release notes"),
-    ];
-    // The same geometry as Home's cards, so one story looks the same on both screens.
-    for (i, (title, note)) in cards.iter().enumerate() {
+    for (i, (title, line)) in news.iter().enumerate() {
         let x = d::LEFT + (i % 3) as f32 * (d::CARD_W + d::CARD_GAP);
         let y = d::CARD_Y + (i / 3) as f32 * (d::CARD_H + d::CARD_ROW_GAP);
         let r = f.rect(x, y, d::CARD_W, d::CARD_H);
-        card(ui, f, r, title, note, None);
+        card(ui, f, r, title, line, None);
         hit(hits, r, Act::News(i));
     }
 }
