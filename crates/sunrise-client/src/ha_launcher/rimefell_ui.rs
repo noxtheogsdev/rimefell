@@ -894,9 +894,9 @@ fn draw_top_bar(ui: &mut Ui, f: &Frame, view: &View<'_>) {
     let w1 = text(ui, f, Face::Medium, size, f.x(d::LEFT) + w0, base, paint(d::TEXT), who);
     // The owner's crown, then the account chevron.
     let cx = f.x(d::LEFT) + w0 + w1 + f.wid(14.0);
-    if !view.account.trim().is_empty() {
-        crown(ui, f, cx, base - f.len(7.0), paint(d::CROWN));
-    }
+    // The crown glyph is not in the shipped face: drawn, it came out as a broken box after the
+    // name. The chevron stays, because that one is drawn from segments and always renders.
+    let _ = cx;
     chevron_down(ui, f, cx + f.wid(20.0), base - f.len(8.0), paint_a(d::TEXT, d::TEXT_DIM));
 
     // The population the server list last reported. Nothing has reported yet, so the readout and
@@ -2010,7 +2010,7 @@ fn draw_settings(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
         let x = d::LEFT + (i % 2) as f32 * (w + gap_x);
         let y = top + (i / 2) as f32 * (h + gap_y);
         let r = f.rect(x, y, w, h);
-        ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::CARD_TOP));
+        ui.rounded(r[0], r[1], r[2], r[3], f.len(18.0), paint(d::H2_PANEL));
         ui.border(r[0], r[1], r[2], r[3], f.len(18.0), paint_a(d::TEXT, d::HAIRLINE));
         settings_glyph(ui, f, i, r[0] + f.wid(92.0), r[1] + r[3] / 2.0, f.len(11.0),
             paint_a(d::TEXT, d::TEXT_DIM));
