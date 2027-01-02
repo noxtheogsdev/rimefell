@@ -1959,11 +1959,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         true,
                     );
                 }
-                if content_w > 390.0 && !is_launching {
+                // The profile switch has its own line under the play button, so it stays reachable
+                // on a phone instead of being dropped when the row cannot hold both.
+                if !is_launching {
                     button(
                         &mut ui,
                         &mut self.targets,
-                        [content_x + play_w + 12.0, btn_y, 134.0, 46.0],
+                        [content_x, btn_y + 56.0, play_w.min(180.0), 40.0],
                         &format!("Profile {} v", self.catalog.config.profile + 1),
                         Action::Profile,
                         false,
@@ -8026,7 +8028,8 @@ impl Layout {
         let pad = 22.0_f32;
         let x = rail + pad;
         let content_w = (w - x - pad).max(160.0);
-        let action_h = 46.0_f32;
+        // The action band holds two lines: the play button and, under it, the profile switch.
+        let action_h = 96.0_f32;
         let gap = 12.0_f32;
         let card_y = 66.0_f32;
         // The action row sits at the bottom of the content box, and the card takes everything above
