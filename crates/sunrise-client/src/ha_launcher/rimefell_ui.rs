@@ -76,6 +76,9 @@ pub struct View<'a> {
     /// The field draws its filled state from this rather than from a sample string.
     pub query: &'a str,
     pub searching: bool,
+    /// The profile the launcher has selected, as the launcher names it. The chip shows this, not the
+    /// first row of a list.
+    pub profile: &'a str,
 }
 
 #[derive(Clone, Debug)]
@@ -730,7 +733,7 @@ fn draw_home(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     // panels. Every block is placed from the frozen board's own coordinates.
     home_search(ui, f, view, hits);
     home_hero(ui, f, view, hits);
-    home_chips(ui, f, hits);
+    home_chips(ui, f, view, hits);
     home_news(ui, f, hits);
     home_profiles(ui, f, hits);
 }
@@ -871,7 +874,7 @@ fn open_chip() -> Option<usize> {
     OPEN_CHIP.with(|c| c.get())
 }
 
-fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
+fn home_chips(ui: &mut Ui, f: &Frame, view: &View<'_>, hits: &mut Vec<Hit>) {
     let (inst_name, _note, _mods) = {
         let (instances, mods) = lists();
         match instances.first() {
@@ -879,10 +882,11 @@ fn home_chips(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
             None => (String::new(), String::new(), mods.len()),
         }
     };
-    let profile = if inst_name.is_empty() {
+    // The selected profile, as the launcher names it; nothing is inferred from a list order.
+    let profile = if view.profile.trim().is_empty() {
         "No profile".to_string()
     } else {
-        inst_name.clone()
+        view.profile.trim().to_string()
     };
     let version = latest_version().unwrap_or_else(|| "—".to_string());
     // The RAM figure the board shows has no source in the launcher: nothing here allocates memory, so
@@ -1032,8 +1036,10 @@ fn home_profiles(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
     for (i, row) in instances.iter().take(3).enumerate() {
         let cy = r[1] + f.len(84.0) + i as f32 * row_h;
         let mark = f.len(38.0);
+        // The row's own tint, which the launcher sets per profile, so two profiles never look alike.
         ui.rounded(r[0] + f.wid(30.0), cy, mark, mark, f.len(10.0), paint_a(d::TEXT, 0.07));
-        chip_mark(ui, f, 3, r[0] + f.wid(30.0) + mark * 0.5, cy + mark * 0.5, f.len(9.0), paint_a(d::TEXT, 0.8));
+        ui.rounded(r[0] + f.wid(30.0) + f.len(6.0), cy + f.len(6.0), mark - f.len(12.0), mark - f.len(12.0),
+            f.len(6.0), color::with_alpha(row.tint, 0.85));
         let nx = r[0] + f.wid(30.0) + mark + f.wid(16.0);
         let pill_w = f.wid(86.0);
         let avail = (r[0] + r[2] - f.wid(30.0) - pill_w - f.wid(16.0) - nx).max(f.wid(60.0));
@@ -1058,18 +1064,14 @@ fn home_profiles(ui: &mut Ui, f: &Frame, hits: &mut Vec<Hit>) {
 fn chip_mark(ui: &mut Ui, f: &Frame, kind: usize, cx: f32, cy: f32, s: f32, color: u32) {
     match kind {
         0 => {
-            // A cube: two chevrons and a diamond waist.
-            segment(ui, cx - s, cy - s * 0.35, cx, cy - s, f.len(1.8), color);
-            segment(ui, cx, cy - s, cx + s, cy - s * 0.35, f.len(1.8), color);
-            segment(ui, cx - s, cy + s * 0.35, cx, cy + s, f.len(1.8), color);
-            segment(ui, cx, cy + s, cx + s, cy + s * 0.35, f.len(1.8), color);
-            segment(ui, cx - s, cy - s * 0.35, cx - s, cy + s * 0.35, f.len(1.8), color);
-            segment(ui, cx + s, cy - s * 0.35, cx + s, cy + s * 0.35, f.len(1.8), color);
+            // The grass block the sheet marks the version chip with: dirt body, grass on top.
+            let _ = color;
+            ui.rounded(cx - s, cy - s * 0.55, s * 2.0, s * 1.55, f.len(2.0), paint(d::H2_DIRT));
+            ui.rounded(cx - s, cy - s, s * 2.0, s * 0.85, f.len(2.0), paint(d::H2_GRASS));
         }
         1 => {
-            let r = s * 0.45;
-            ui.border(cx - r, cy - r, r * 2.0, r * 2.0, r, color);
-            ui.fill(cx - s, cy + s * 0.55, s * 2.0, f.len(2.0), color);
+            // The sheet's hexagon for the profile chip.
+            hexagon(ui, f, cx, cy, s * 1.7, color);
         }
         2 => {
             ui.border(cx - s, cy - s * 0.7, s * 2.0, s * 1.4, f.len(2.0), color);

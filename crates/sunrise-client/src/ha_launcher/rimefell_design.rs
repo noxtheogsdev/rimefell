@@ -153,3 +153,7 @@ pub const H2_VIOLET_DIM: u32 = color::hex(0x2A1857, 255);
 pub const H2_PANEL: u32 = color::hex(0x181827, 255);
 pub const H2_PAGE: u32 = color::hex(0x0A0A0C, 255);
 pub const H2_GREEN: u32 = color::hex(0x31D16F, 255);
+
+/// The grass block the "Latest Version" chip is marked with, and the dirt under it.
+pub const H2_GRASS: u32 = color::hex(0x63B04A, 255);
+pub const H2_DIRT: u32 = color::hex(0x7A4A28, 255);

@@ -1576,6 +1576,15 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             // The population the server list last reported: the sum of the servers that
             // answered. Nothing answered yet means no readout, not a made-up zero.
             let online_total: u32 = servers.iter().filter(|row| row.up).map(|row| row.online).sum();
+            // The profile the launcher has selected, named the way the settings name it.
+            let profile_label = {
+                let custom = self.catalog.config.custom_profile_name.trim();
+                if custom.is_empty() {
+                    format!("Profile {}", self.catalog.config.profile + 1)
+                } else {
+                    custom.to_owned()
+                }
+            };
             let view = rimefell_ui::View {
                 active: rimefell_ui::active(),
                 account: &account,
@@ -1586,6 +1595,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 status: (!self.catalog.status.is_empty()).then_some(self.catalog.status.as_str()),
                 query: &self.catalog.query,
                 searching: self.catalog.editing == Some("search"),
+                profile: &profile_label,
             };
             let safe = Self::rimefell_safe_area(ui.density);
             // The shell's lists are the client's own: its profiles are the instances, and the mods
