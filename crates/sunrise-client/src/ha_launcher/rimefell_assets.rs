@@ -71,6 +71,69 @@ fn decode(bytes: &[u8]) -> Option<Picture> {
     })
 }
 
+/// The largest each picture may be. The atlas region pictures share with the interface's text is
+/// 2048x1024 (`sunrise/ui-text`, crates/sunrise-client-render/src/hud/atlas.rs), and
+/// `ui_theme::place` refuses anything bigger than that without forgetting it. A picture that is too
+/// big is not an error here: it is halved until it fits, so a full-screen photograph arrives as a
+/// smaller one instead of as no background at all.
+fn cap(key: &str) -> (u32, u32) {
+    match key {
+        // The launcher's background: 1680x1028 arrives as 840x514, about a fifth of the region.
+        "bg" => (1024, 1024),
+        // Its blurred copy is a soft wash at any size, so it can be far smaller.
+        "bg-blur" => (320, 320),
+        // The server logos are small to begin with.
+        _ => (256, 256),
+    }
+}
+
+/// Halves a picture: each new pixel is the average of the 2x2 block it replaces. Halving rather than
+/// resizing to an arbitrary size keeps the arithmetic exact and adds no resampling artefacts.
+fn halve(p: &Picture) -> Picture {
+    let (w, h) = ((p.width / 2).max(1), (p.height / 2).max(1));
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (x0, y0) = (x * 2, y * 2);
+            let mut sum = [0u32; 4];
+            let mut count = 0u32;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let (sx, sy) = (x0 + dx, y0 + dy);
+                    if sx >= p.width || sy >= p.height {
+                        continue;
+                    }
+                    let i = ((sy * p.width + sx) * 4) as usize;
+                    for c in 0..4 {
+                        sum[c] += u32::from(p.rgba[i + c]);
+                    }
+                    count += 1;
+                }
+            }
+            let n = count.max(1);
+            for c in 0..4 {
+                rgba.push((sum[c] / n) as u8);
+            }
+        }
+    }
+    Picture {
+        width: w,
+        height: h,
+        rgba,
+    }
+}
+
+/// Halves a picture until it fits its cap.
+fn fit_to(mut p: Picture, cap: (u32, u32)) -> Picture {
+    while p.width > cap.0 || p.height > cap.1 {
+        if p.width < 2 || p.height < 2 {
+            break;
+        }
+        p = halve(&p);
+    }
+    p
+}
+
 thread_local! {
     /// Decoded pictures, keyed by the same name the shell asks for. `None` records a key that has
     /// no bytes or would not decode, so a missing picture is not retried every frame.
@@ -83,7 +146,12 @@ pub fn with<T>(key: &'static str, f: impl FnOnce(&Picture) -> T) -> Option<T> {
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if !cache.iter().any(|(name, _)| *name == key) {
-            cache.push((key, bytes(key).and_then(decode).map(Box::new)));
+            cache.push((
+                key,
+                bytes(key)
+                    .and_then(decode)
+                    .map(|p| Box::new(fit_to(p, cap(key)))),
+            ));
         }
         cache
             .iter()

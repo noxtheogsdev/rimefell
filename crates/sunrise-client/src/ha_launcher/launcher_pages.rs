@@ -86,7 +86,7 @@ pub(crate) fn draw_rimefell_background(ui: &mut Ui, w: f32, h: f32) -> bool {
 /// The picture's blurred copy, stretched over the whole surface: the filled bands beside the plate.
 fn paint_stretched(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
     let drawn = crate::ha_launcher::rimefell_assets::with(key, |p| {
-        ui.image(key, p.width, p.height, &p.rgba, 0.0, 0.0, w, h)
+        ui.picture(key, p.width, p.height, &p.rgba, 0.0, 0.0, w, h)
     });
     matches!(drawn, Some(true))
 }
@@ -97,7 +97,7 @@ fn paint_contained(ui: &mut Ui, key: &'static str, w: f32, h: f32) -> bool {
         let scale = (w / p.width as f32).min(h / p.height as f32);
         let (dw, dh) = (p.width as f32 * scale, p.height as f32 * scale);
         let (dx, dy) = ((w - dw) * 0.5, (h - dh) * 0.5);
-        ui.image(key, p.width, p.height, &p.rgba, dx, dy, dw, dh)
+        ui.picture(key, p.width, p.height, &p.rgba, dx, dy, dw, dh)
     });
     matches!(drawn, Some(true))
 }
