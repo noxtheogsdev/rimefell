@@ -3588,6 +3588,11 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
     /// - Create New Folder with `Ui::text_field` (`FmModal::NewFolder`)
     /// - View File Details with metadata & read-only text preview (`FmModal::Details`)
     fn draw_fm_modal(&mut self, ui: &mut Ui, w: f32, h: f32, ime_top_dp: Option<f32>) {
+        // Drawn on top of the shell, so it uses the shell's palette. Sizes and positions are the
+        // ones the panel was laid out with; only the colours change.
+        use crate::ha_launcher::rimefell_design as shell;
+        let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+        let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
         let Some(modal) = self.catalog.fm_modal.clone() else {
             return;
         };
@@ -3611,9 +3616,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 let mh = 190.0;
                 let mx = (w - mw) * 0.5;
                 let my = (h - mh) * 0.5;
-                ui.rounded(mx, my, mw, mh, 20.0, my3_surface());
-                ui.border(mx, my, mw, mh, 20.0, my3_border());
-                ui.icon(Icon::Trash, mx + 20.0, my + 20.0, 22.0, my3_accent());
+                ui.rounded(mx, my, mw, mh, 20.0, shell::H2_PANEL);
+                ui.border(mx, my, mw, mh, 20.0, line);
+                ui.icon(Icon::Trash, mx + 20.0, my + 20.0, 22.0, shell::H2_VIOLET);
                 let title = if paths.len() == 1 {
                     "Delete selected item?".to_owned()
                 } else {
@@ -3624,7 +3629,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     18.0,
                     mx + 50.0,
                     my + 18.0,
-                    my3_text(),
+                    shell::TEXT,
                     &title,
                 );
                 let preview_names = paths.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
@@ -3634,7 +3639,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     mx + 20.0,
                     my + 54.0,
                     mw - 40.0,
-                    my3_accent(),
+                    shell::H2_VIOLET,
                     &preview_names,
                 );
                 ui.hint_line(
@@ -3642,7 +3647,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     my + 80.0,
                     mw - 40.0,
                     "This permanently deletes the selected file(s) from this profile and cannot be undone.",
-                    my3_muted(),
+                    dim,
                 );
                 let bw = (mw - 52.0) * 0.5;
                 button(
@@ -3670,14 +3675,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 if let Some(ime_y) = ime_top_dp {
                     my = my.min((ime_y - mh - 8.0).max(6.0));
                 }
-                ui.rounded(mx, my, mw, mh, 20.0, my3_surface());
-                ui.border(mx, my, mw, mh, 20.0, my3_border());
+                ui.rounded(mx, my, mw, mh, 20.0, shell::H2_PANEL);
+                ui.border(mx, my, mw, mh, 20.0, line);
                 ui.text(
                     Face::SemiBold,
                     18.0,
                     mx + 20.0,
                     my + 16.0,
-                    my3_text(),
+                    shell::TEXT,
                     "Rename File or Folder",
                 );
                 ui.hint_line(
@@ -3685,7 +3690,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     my + 42.0,
                     mw - 40.0,
                     &format!("Target: /{target_rel} (Slashes and '..' are rejected)"),
-                    my3_muted(),
+                    dim,
                 );
                 let field_r = ui.text_field(
                     mx + 20.0,
@@ -3724,14 +3729,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 if let Some(ime_y) = ime_top_dp {
                     my = my.min((ime_y - mh - 8.0).max(6.0));
                 }
-                ui.rounded(mx, my, mw, mh, 20.0, my3_surface());
-                ui.border(mx, my, mw, mh, 20.0, my3_border());
+                ui.rounded(mx, my, mw, mh, 20.0, shell::H2_PANEL);
+                ui.border(mx, my, mw, mh, 20.0, line);
                 ui.text(
                     Face::SemiBold,
                     18.0,
                     mx + 20.0,
                     my + 16.0,
-                    my3_text(),
+                    shell::TEXT,
                     "Create New Folder",
                 );
                 let loc = if self.catalog.fm_current_dir.is_empty() {
@@ -3744,7 +3749,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     my + 42.0,
                     mw - 40.0,
                     &format!("Location: {loc}"),
-                    my3_muted(),
+                    dim,
                 );
                 let field_r = ui.text_field(
                     mx + 20.0,
@@ -3780,15 +3785,15 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 let mh = (h - 32.0).min(340.0);
                 let mx = (w - mw) * 0.5;
                 let my = (h - mh) * 0.5;
-                ui.rounded(mx, my, mw, mh, 20.0, my3_surface());
-                ui.border(mx, my, mw, mh, 20.0, my3_border());
+                ui.rounded(mx, my, mw, mh, 20.0, shell::H2_PANEL);
+                ui.border(mx, my, mw, mh, 20.0, line);
                 ui.text_clipped(
                     Face::SemiBold,
                     17.5,
                     mx + 20.0,
                     my + 14.0,
                     mw - 80.0,
-                    my3_text(),
+                    shell::TEXT,
                     &details.name,
                 );
                 let close_r = [mx + mw - 50.0, my + 12.0, 34.0, 34.0];
@@ -3796,7 +3801,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     ui,
                     &mut self.targets,
                     close_r,
-                    my3_surface_high(),
+                    shell::H2_FIELD,
                     Icon::Close,
                     Action::FmCloseModal,
                 );
@@ -3809,20 +3814,20 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     details.size_bytes,
                     details.modified_label
                 );
-                ui.hint_line(mx + 20.0, my + 40.0, mw - 40.0, &meta_summary, my3_accent());
-                ui.rounded(mx + 18.0, my + 62.0, mw - 36.0, 1.0, 0.0, my3_border());
+                ui.hint_line(mx + 20.0, my + 40.0, mw - 40.0, &meta_summary, shell::H2_VIOLET);
+                ui.rounded(mx + 18.0, my + 62.0, mw - 36.0, 1.0, 0.0, line);
 
                 let box_y = my + 70.0;
                 let box_h = (mh - 126.0).max(60.0);
-                ui.rounded(mx + 18.0, box_y, mw - 36.0, box_h, 12.0, my3_card_bg());
-                ui.border(mx + 18.0, box_y, mw - 36.0, box_h, 12.0, my3_card_border());
+                ui.rounded(mx + 18.0, box_y, mw - 36.0, box_h, 12.0, shell::H2_PANEL);
+                ui.border(mx + 18.0, box_y, mw - 36.0, box_h, 12.0, line);
                 ui.set_clip(Some([mx + 22.0, box_y + 4.0, mw - 44.0, box_h - 8.0]));
                 for (i, line) in details.preview_lines.iter().enumerate() {
                     let ly = box_y + 8.0 + i as f32 * 16.0;
                     if ly + 14.0 > box_y + box_h {
                         break;
                     }
-                    ui.text_clipped(Face::Mono, 10.5, mx + 26.0, ly, mw - 52.0, my3_text(), line);
+                    ui.text_clipped(Face::Mono, 10.5, mx + 26.0, ly, mw - 52.0, shell::TEXT, line);
                 }
                 ui.set_clip(None);
 
@@ -3883,6 +3888,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
     /// Material You 3 Project Detail Dialog showing Modrinth PFP, Description,
     /// Gallery Screenshots, and selectable Versions to Download.
     fn draw_project_modal(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        // Drawn on top of the shell, in the shell's palette. Layout untouched.
+        use crate::ha_launcher::rimefell_design as shell;
+        let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+        let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
         // The install label asks the catalog about the project the modal is showing, so work it out
         // before the modal is borrowed mutably for drawing.
         let Some(install_label) = self.catalog.project_modal.as_ref().map(|modal| {
@@ -3930,8 +3939,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         let mx = (w - mw) * 0.5;
         let my = (h - mh) * 0.5;
 
-        ui.rounded(mx, my, mw, mh, 22.0, my3_surface());
-        ui.border(mx, my, mw, mh, 22.0, my3_border());
+        ui.rounded(mx, my, mw, mh, 22.0, shell::H2_PANEL);
+        ui.border(mx, my, mw, mh, 22.0, line);
 
         // Modal Top Header (PFP + Title + Author/Downloads + Close Button)
         let icon_drawn = if let Some((iw, ih, rgba)) = self.catalog.icons.get(&modal.project.id) {
@@ -3949,13 +3958,13 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             false
         };
         if !icon_drawn {
-            ui.rounded(mx + 18.0, my + 16.0, 50.0, 50.0, 14.0, my3_accent_soft());
+            ui.rounded(mx + 18.0, my + 16.0, 50.0, 50.0, 14.0, crate::ha_launcher::client::hud::rgba(124, 77, 255, 40));
             ui.icon(
                 page_icon(self.catalog.page),
                 mx + 31.0,
                 my + 29.0,
                 24.0,
-                my3_accent(),
+                shell::H2_VIOLET,
             );
         }
 
@@ -3964,7 +3973,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             ui,
             &mut self.targets,
             close_rect,
-            my3_surface_high(),
+            shell::H2_FIELD,
             Icon::Close,
             Action::CloseProjectModal,
         );
@@ -3976,7 +3985,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             18.5,
             mx + 78.0,
             my + 16.0,
-            my3_text(),
+            shell::TEXT,
             &fitted_title,
         );
 
@@ -3997,12 +4006,12 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             12.5,
             mx + 78.0,
             my + 41.0,
-            my3_muted(),
+            dim,
             &fitted_meta,
         );
 
         // Divider under modal header
-        ui.rounded(mx + 16.0, my + 74.0, mw - 32.0, 1.0, 0.0, my3_border());
+        ui.rounded(mx + 16.0, my + 74.0, mw - 32.0, 1.0, 0.0, line);
 
         // Scrollable Body Area (Description + Gallery Screenshots + Versions List)
         let body_top = my + 82.0;
@@ -4039,14 +4048,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 14.0,
                 inner_x,
                 cy,
-                my3_accent(),
+                shell::H2_VIOLET,
                 "About Project",
             );
         }
         cy += 22.0;
         for line in &desc_lines {
             if cy + 18.0 >= body_top && cy <= body_bottom {
-                ui.text(Face::Regular, 13.0, inner_x, cy, my3_text(), line);
+                ui.text(Face::Regular, 13.0, inner_x, cy, shell::TEXT, line);
             }
             cy += 18.5;
         }
@@ -4060,7 +4069,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     14.0,
                     inner_x,
                     cy,
-                    my3_accent(),
+                    shell::H2_VIOLET,
                     "Screenshots",
                 );
             }
@@ -4072,8 +4081,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             if cy + card_h >= body_top && cy <= body_bottom {
                 for (idx, (caption, sw, sh, rgba)) in modal.screenshots.iter().take(3).enumerate() {
                     let sx = inner_x + idx as f32 * (card_w + gap);
-                    ui.rounded(sx, cy, card_w, card_h, 12.0, my3_card_bg());
-                    ui.border(sx, cy, card_w, card_h, 12.0, my3_card_border());
+                    ui.rounded(sx, cy, card_w, card_h, 12.0, shell::H2_PANEL);
+                    ui.border(sx, cy, card_w, card_h, 12.0, line);
                     let key = format!("shot:{}:{idx}", modal.project.id);
                     let _ = ui.image(
                         &key,
@@ -4091,7 +4100,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                         11.0,
                         sx + 6.0,
                         cy + card_h - 17.0,
-                        my3_muted(),
+                        dim,
                         &cap_fit,
                     );
                 }
@@ -4106,7 +4115,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 14.0,
                 inner_x,
                 cy,
-                my3_accent(),
+                shell::H2_VIOLET,
                 "Available Versions",
             );
         }
@@ -4124,9 +4133,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     34.0,
                     10.0,
                     if selected {
-                        my3_accent_soft()
+                        crate::ha_launcher::client::hud::rgba(124, 77, 255, 40)
                     } else {
-                        my3_card_bg()
+                        shell::H2_PANEL
                     },
                 );
                 ui.border(
@@ -4136,9 +4145,9 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     34.0,
                     10.0,
                     if selected {
-                        my3_accent()
+                        shell::H2_VIOLET
                     } else {
-                        my3_card_border()
+                        line
                     },
                 );
                 let ver_title = format!(
@@ -4158,7 +4167,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     13.0,
                     inner_x + 12.0,
                     cy + 7.0,
-                    if selected { my3_text() } else { my3_muted() },
+                    if selected { shell::TEXT } else { dim },
                     &fitted_v,
                 );
                 if let Some(c) = ui.clip_rect(row_rect) {
@@ -4170,7 +4179,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
 
         ui.set_clip(None);
         // Modal Bottom Action Bar
-        ui.rounded(mx + 16.0, my + mh - 56.0, mw - 32.0, 1.0, 0.0, my3_border());
+        ui.rounded(mx + 16.0, my + mh - 56.0, mw - 32.0, 1.0, 0.0, line);
 
         button(
             ui,
@@ -4192,6 +4201,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
 
     /// News: every message of the team, with its longer text.
     fn draw_news(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        // Drawn on top of the shell, in the shell's palette. Layout untouched.
+        use crate::ha_launcher::rimefell_design as shell;
+        let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+        let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
         let Some(news) = &mut self.news else {
             return;
         };
@@ -4204,7 +4217,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         }
         let width = (w - 48.0).min(680.0);
         let x = (w - width) * 0.5;
-        ui.text(Face::SemiBold, 24.0, x, 26.0, my3_text(), "News");
+        ui.text(Face::SemiBold, 24.0, x, 26.0, shell::TEXT, "News");
         const LINE: f32 = 21.0;
         let (top, bottom) = (70.0, h - 14.0);
         let inner = width - 40.0;
@@ -4212,7 +4225,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         let mut y = top - news.scroll;
         if news.items.is_empty() {
             let none = "No news yet. New messages show here after the next start.";
-            ui.text(Face::Regular, 14.0, x, y + 6.0, my3_muted(), none);
+            ui.text(Face::Regular, 14.0, x, y + 6.0, dim, none);
         }
         for (index, item) in news.items.iter().enumerate() {
             let title = wrap_text_lines(ui, Face::SemiBold, 18.0, &item.title, inner);
@@ -4230,21 +4243,21 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             let text = lines.len() as f32 * LINE;
             let height = 18.0 + title.len() as f32 * 24.0 + dated + 8.0 + text + linked + 18.0;
             if y + height > top && y < bottom {
-                ui.rounded(x, y, width, height, 18.0, my3_surface());
-                ui.border(x, y, width, height, 18.0, my3_border());
+                ui.rounded(x, y, width, height, 18.0, shell::H2_PANEL);
+                ui.border(x, y, width, height, 18.0, line);
                 let mut at = y + 18.0;
                 for line in &title {
-                    ui.text(Face::SemiBold, 18.0, x + 20.0, at, my3_text(), line);
+                    ui.text(Face::SemiBold, 18.0, x + 20.0, at, shell::TEXT, line);
                     at += 24.0;
                 }
                 if let Some(date) = &item.date {
-                    ui.text(Face::Regular, 12.0, x + 20.0, at, my3_accent(), date);
+                    ui.text(Face::Regular, 12.0, x + 20.0, at, shell::H2_VIOLET, date);
                     at += dated;
                 }
                 at += 8.0;
                 for line in &lines {
                     if at + LINE > top && at < bottom {
-                        ui.text(Face::Regular, 14.5, x + 20.0, at, my3_muted(), line);
+                        ui.text(Face::Regular, 14.5, x + 20.0, at, dim, line);
                     }
                     at += LINE;
                 }
@@ -4259,7 +4272,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                     }
                     if ui.measure(Face::Regular, 11.5, host) + wide + 10.0 <= inner {
                         let left = rect[0] + wide + 10.0;
-                        ui.text(Face::Regular, 11.5, left, at + 27.0, my3_muted(), host);
+                        ui.text(Face::Regular, 11.5, left, at + 27.0, dim, host);
                     }
                 }
             }
@@ -4278,7 +4291,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             let view = bottom - top;
             let thumb = (view * view / content).max(20.0).min(view);
             let at = top + (view - thumb) * (news.scroll / maximum).clamp(0.0, 1.0);
-            ui.rounded(w - 10.0, at, 4.0, thumb, 2.0, my3_muted());
+            ui.rounded(w - 10.0, at, 4.0, thumb, 2.0, dim);
         }
         let close = [x + width - 92.0, 20.0, 92.0, 38.0];
         button(
@@ -4294,6 +4307,10 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
     /// The team's message (`notices`): what doesn't fit is cut with an ellipsis, the link has the
     /// rest.
     fn draw_notice(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        // Drawn on top of the shell, in the shell's palette. Layout untouched.
+        use crate::ha_launcher::rimefell_design as shell;
+        let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+        let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
         let Some(notice) = self.notices.front() else {
             return;
         };
@@ -4326,16 +4343,16 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         let height = around + lines.len() as f32 * LINE;
         let x = (w - width) * 0.5;
         let y = (h - height) * 0.5 + (1.0 - modal_t) * 8.0;
-        ui.rounded(x, y, width, height, 20.0, my3_surface());
-        ui.border(x, y, width, height, 20.0, my3_border());
+        ui.rounded(x, y, width, height, 20.0, shell::H2_PANEL);
+        ui.border(x, y, width, height, 20.0, line);
         let mut at = y + 22.0;
         for line in &title {
-            ui.text(Face::SemiBold, 20.0, x + 22.0, at, my3_text(), line);
+            ui.text(Face::SemiBold, 20.0, x + 22.0, at, shell::TEXT, line);
             at += 26.0;
         }
         at += 10.0;
         for line in &lines {
-            ui.text(Face::Regular, 14.0, x + 22.0, at, my3_muted(), line);
+            ui.text(Face::Regular, 14.0, x + 22.0, at, dim, line);
             at += LINE;
         }
         let row = y + height - 64.0;
@@ -4359,13 +4376,17 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 11.5,
                 open[0] - 8.0 - measured,
                 row + 15.0,
-                my3_muted(),
+                dim,
                 host,
             );
         }
     }
 
     fn draw_diagnostics_summary_modal(&mut self, ui: &mut Ui, w: f32, h: f32) {
+        // Drawn on top of the shell, in the shell's palette. Layout untouched.
+        use crate::ha_launcher::rimefell_design as shell;
+        let line = crate::ha_launcher::client::hud::rgba(255, 255, 255, 22);
+        let dim = crate::ha_launcher::client::hud::rgba(255, 255, 255, 140);
         self.targets.clear();
         self.list_targets.clear();
         self.list_view = None;
@@ -4395,12 +4416,12 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             22.0,
             crate::ha_launcher::client::hud::rgba(0, 0, 0, 175),
         );
-        ui.rounded(mx, my, mw, mh, 22.0, my3_surface());
-        ui.border(mx, my, mw, mh, 22.0, my3_accent());
+        ui.rounded(mx, my, mw, mh, 22.0, shell::H2_PANEL);
+        ui.border(mx, my, mw, mh, 22.0, shell::H2_VIOLET);
 
         // Header icon & title
-        ui.rounded(mx + 18.0, my + 14.0, 36.0, 36.0, 11.0, my3_accent_soft());
-        ui.icon(Icon::Terminal, mx + 27.0, my + 23.0, 18.0, my3_accent());
+        ui.rounded(mx + 18.0, my + 14.0, 36.0, 36.0, 11.0, crate::ha_launcher::client::hud::rgba(124, 77, 255, 40));
+        ui.icon(Icon::Terminal, mx + 27.0, my + 23.0, 18.0, shell::H2_VIOLET);
         let head_max = (mw - 64.0 - 18.0).max(60.0);
         let fitted_head = ui.fit_text(
             Face::SemiBold,
@@ -4413,7 +4434,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             17.0,
             mx + 64.0,
             my + 13.0,
-            my3_text(),
+            shell::TEXT,
             &fitted_head,
         );
         let fitted_head_sub = ui.fit_text(
@@ -4427,11 +4448,11 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             11.5,
             mx + 64.0,
             my + 33.0,
-            my3_muted(),
+            dim,
             &fitted_head_sub,
         );
 
-        ui.rounded(mx + 16.0, my + 58.0, mw - 32.0, 1.0, 0.0, my3_border());
+        ui.rounded(mx + 16.0, my + 58.0, mw - 32.0, 1.0, 0.0, line);
 
         // 2x2 Metric Grid Cards
         let c = &self.catalog.config;
@@ -4492,14 +4513,14 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         .enumerate()
         {
             let _ = r_idx;
-            ui.rounded(x_off, y_pos, half_w, 46.0, 12.0, my3_card_bg());
-            ui.border(x_off, y_pos, half_w, 46.0, 12.0, my3_card_border());
+            ui.rounded(x_off, y_pos, half_w, 46.0, 12.0, shell::H2_PANEL);
+            ui.border(x_off, y_pos, half_w, 46.0, 12.0, line);
             ui.text(
                 Face::SemiBold,
                 9.5,
                 x_off + 10.0,
                 y_pos + 6.0,
-                my3_accent(),
+                shell::H2_VIOLET,
                 title,
             );
             let fit_v = ui.fit_text(Face::Medium, 11.2, val, half_w - 20.0);
@@ -4508,7 +4529,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
                 11.2,
                 x_off + 10.0,
                 y_pos + 23.0,
-                my3_text(),
+                shell::TEXT,
                 &fit_v,
             );
         }
@@ -4516,8 +4537,8 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
         // Summary & Error Log Box
         let log_y = card2_y + 54.0;
         let log_h = (mh - (log_y - my) - 60.0).max(52.0);
-        ui.rounded(gx, log_y, gw, log_h, 12.0, my3_card_bg());
-        ui.border(gx, log_y, gw, log_h, 12.0, my3_card_border());
+        ui.rounded(gx, log_y, gw, log_h, 12.0, shell::H2_PANEL);
+        ui.border(gx, log_y, gw, log_h, 12.0, line);
 
         let summary_str = crate::ha_launcher::diagnostics::summary(&self.home);
         let err_str = std::fs::read_to_string(self.home.join("android-error.txt"))
@@ -4532,7 +4553,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             10.0,
             gx + 12.0,
             log_y + 6.0,
-            my3_accent(),
+            shell::H2_VIOLET,
             "DIAGNOSTICS SUMMARY & LAST HANDLED ERROR",
         );
         let fit_sum = ui.fit_text(Face::Regular, 11.0, &summary_str, gw - 24.0);
@@ -4541,7 +4562,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             11.0,
             gx + 12.0,
             log_y + 22.0,
-            my3_text(),
+            shell::TEXT,
             &fit_sum,
         );
         let fit_err = ui.fit_text(
@@ -4555,7 +4576,7 @@ fn rimefell_safe_area(density: f32) -> crate::ha_launcher::rimefell_design::Safe
             10.2,
             gx + 12.0,
             log_y + 39.0,
-            my3_muted(),
+            dim,
             &fit_err,
         );
 
